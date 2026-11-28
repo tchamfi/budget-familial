@@ -54,6 +54,17 @@ Les tables `Finary_*` de la base Airtable sont mises à jour chaque dimanche à 
 
 `Finary_Transactions` reçoit les opérations une à une : la synchro relit les 4 dernières semaines chaque dimanche et garde 12 mois. Le classement vient de Finary. Pour le changer, crée une règle dans Finary (avec Claude ou dans l'app) : elle reclasse le passé, et le site l'affiche après la synchro suivante. La synchro ne fait que lire Finary.
 
+### Immobilier (DVF)
+
+L'onglet Immobilier lit les ventes de maisons DVF (DGFiP et Etalab) sur l'API tabulaire de data.gouv.fr, via `/api/dvf` et `lib/dvf.js`.
+
+- Le jeu publie un fichier par année, ou par semestre pour la première et la dernière période : de juillet 2021 à juin 2026 en novembre 2026. Les ventes plus anciennes ne sont plus publiées.
+- La route relit la liste des fichiers du jeu toutes les 6 heures (cache de données de Next) et se replie sur les identifiants connus si cette liste ne répond pas. Le « fichier unique » n'est pas servi par l'API tabulaire, elle l'ignore.
+- Une vente occupe une ligne par maison et par nature de terrain (sols, jardins) : la route les regroupe. Une vente de plusieurs maisons garde son prix global. Elle reste dans la liste et sort des médianes.
+- Prix médian au m² : ventes d'une seule maison, entre 1 000 et 20 000 €/m², sur les 24 derniers mois publiés. `mode=stats` ne lit que ces fichiers. `mode=historique` lit tout et ajoute l'évolution par année. `mode=rue` donne les ventes d'une voie.
+- Recherche par rue : la saisie perd ses accents, son mot le plus long part à l'API, puis la route garde les voies qui contiennent tous ses mots utiles. DVF écrit « AV VICTOR HUGO », « RUE DU BOIS ST-DENIS » ou « RUE JEAN JAURES ».
+- Un fichier qui ne répond pas est signalé sous la liste des ventes.
+
 ## Lancer en local
 
 ```bash
@@ -76,6 +87,5 @@ npm run dev
 | `ASSISTANT_WEB` | Facultative. `off` coupe la recherche et la lecture web |
 | `ASSISTANT_WEB_DOMAINES` | Facultative. `libre` lève la liste des sites de référence |
 | `DATAGOUV_MCP_URL` | Facultative. Serveur MCP de data.gouv.fr utilisé par l'assistant (par défaut `https://mcp.data.gouv.fr/mcp`). Mettre `off` pour le couper |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Facultatives. Ancienne base DVF, utilisée seulement par le mode `stats` de `/api/dvf`, qu'aucun écran n'appelle |
 
-`NEXT_PUBLIC_AIRTABLE_TOKEN` et `NEXT_PUBLIC_AIRTABLE_BASE_ID` ne servent plus : supprime-les de Vercel.
+`NEXT_PUBLIC_AIRTABLE_TOKEN`, `NEXT_PUBLIC_AIRTABLE_BASE_ID`, `SUPABASE_URL` et `SUPABASE_ANON_KEY` ne servent plus : supprime-les de Vercel.
