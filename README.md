@@ -23,7 +23,9 @@ Application de suivi budgétaire familial connectée à Airtable et alimentée p
 - **Patrimoine** : patrimoine net, répartition, évolution (un relevé par semaine), patrimoine de chacun avec ou sans la maison, objectifs Finary, prêt.
 - **Budget réel** : la semaine écoulée (dimanche au samedi) comparée à la semaine d'avant et à la moyenne des 12 dernières semaines, les commerçants suivis, les plafonds Finary du mois, puis revenus et dépenses réels par mois et par catégorie.
 - **Opérations** : les 4 dernières semaines (dimanche au samedi), semaine par semaine ou ensemble. Filtres par personne, par compte et par libellé. Quotidien, charges, mis de côté et entrées en cartes, puis qui dépense, les postes (catégorie et sous-catégorie Finary), les mouvements entre comptes (qui verse à qui, une ligne par fille) et toutes les opérations.
-- **Comptes** : patrimoine net et sa courbe sur 3, 6 ou 12 mois, actifs, dettes, épargne, comptes dont la synchro bancaire est en erreur, patrimoine par personne, répartition, établissements, prêt, épargne des filles, puis tous les comptes avec leur dernière mise à jour.
+- **Comptes** : patrimoine net et sa courbe sur 3, 6 ou 12 mois, actifs, dettes, épargne, comptes dont la synchro bancaire est en erreur, patrimoine par personne, répartition, établissements, prêt, épargne des filles, puis tous les comptes avec leur dernière mise à jour. Au-dessus de la liste, un anneau par personne répartit ses comptes en courants, livrets, placements et crypto (un seul anneau quand une personne est choisie).
+
+Un compte qui porte le prénom d'une fille est à elle, même si Finary le range chez un parent (`lib/comptes.js`). Le site le range chez elle dans Comptes et dans Patrimoine, et déplace son solde du patrimoine du parent vers celui de la fille. Le total du foyer ne change pas. Une note le signale tant que Finary n'est pas corrigé.
 
 ### Mouvements entre comptes
 

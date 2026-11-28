@@ -5,7 +5,8 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { analyser, mouvements, totaux, libelleNoeud, HORS_QUOTIDIEN, FILLES } from "../lib/flux";
 import { posteLabel } from "../lib/postes";
-import { HeroActions, useHeroText, ReloadButton } from "./ui";
+import { HeroActions, useHeroText, ReloadButton, SECTION_COULEUR } from "./ui";
+import { rattacher, corrigerReleve, noteRattachements } from "../lib/comptes";
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, LineChart, XAxis, YAxis, CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell,
 } from "recharts";
@@ -47,20 +48,12 @@ const chip = (active) => ({ padding: "8px 14px", border: "none", borderRadius: 9
 const PEOPLE = ["Lionel", "Ophélie", "Noémie", "Alizée", "Camille"];
 const PERSON_COLOR = { Foyer: C.ink, Lionel: "#3462b0", "Ophélie": "#13a1b5", "Noémie": "#8e5db8", "Alizée": "#a982cc", Camille: "#5c3580" };
 const TYPE_LABEL = { checking: "Comptes courants", saving: "Livrets", investment: "Placements", crypto: "Crypto", "real-estate": "Immobilier", loan: "Prêts", credit: "Crédits", startup: "Startups", other: "Autres" };
-const TYPE_COLOR = { "real-estate": C.blue, investment: C.violet, saving: C.green, checking: C.teal, crypto: C.orange, startup: C.gold, other: C.muted };
+const TYPE_COLOR = { ...SECTION_COULEUR, startup: C.gold, other: C.muted };
 const MIX_ORDER = ["real-estate", "investment", "saving", "checking", "crypto", "startup", "other"];
 const REP_COLOR = { Immobilier: C.blue, "Actions & Fonds": C.violet, Livrets: C.green, "Comptes bancaires": C.teal, Crypto: C.orange, "Fonds euros": C.gold };
 const STATUS = { on_track: ["En bonne voie", C.green], challenging: ["Difficile à tenir", C.orange], completed: ["Atteint", C.green], overdue: ["Date dépassée", C.red], overshooting: ["En avance sur le plan", C.green], overfunded: ["Dépassé", C.green], underfunded: ["Sous-financé", C.orange] };
 const INTERNAL = new Set(["investment", "transfer"]);
 
-const parseOwners = (s) => {
-  try {
-    const a = JSON.parse(s || "[]");
-    return Array.isArray(a) ? a.map((o) => ({ name: o.name, share: +o.share || 0 })) : [];
-  } catch {
-    return [];
-  }
-};
 const sum = (arr, f) => arr.reduce((s, x) => s + (f(x) || 0), 0);
 const tooltipEur = (v) => eur(v);
 
@@ -167,8 +160,11 @@ function Gate({ finary, children }) {
 function latestDate(rows) {
   return rows.reduce((m, r) => (r.date && r.date > m ? r.date : m), "");
 }
-function peopleView(comptes, snap) {
-  const accs = comptes.map((a) => ({ ...a, owners: parseOwners(a.titulaires) }));
+// Un compte au prénom d'une fille compte chez elle, même si Finary le range chez un parent :
+// son solde passe aussi du relevé du parent à celui de la fille (lib/comptes.js).
+function peopleView(comptes, snapFinary) {
+  const accs = comptes.map(rattacher);
+  const snap = corrigerReleve(snapFinary, accs);
   return PEOPLE.map((name) => {
     const row = snap.find((r) => r.personne === name) || {};
     const byType = {};
@@ -254,7 +250,7 @@ export function PatrimoineTab({ finary }) {
     });
     const lastRep = latestDate(d.repartition);
     const rep = d.repartition.filter((r) => r.date === lastRep).sort((a, b) => (b.montant || 0) - (a.montant || 0));
-    return { last, foyer, evo, rep, people: peopleView(d.comptes, snap) };
+    return { last, foyer, evo, rep, people: peopleView(d.comptes || [], snap), rattaches: noteRattachements((d.comptes || []).map(rattacher), eur) };
   }, [d]);
 
   return (
@@ -337,6 +333,7 @@ export function PatrimoineTab({ finary }) {
                 );
               })}
             </div>
+            {v.rattaches && <Note>{v.rattaches}</Note>}
           </div>
 
           <div className="grid-2col">
@@ -847,7 +844,7 @@ export function finaryContext(d) {
   if (!d) return "";
   try {
     const last = latestDate(d.patrimoine || []);
-    const snap = (d.patrimoine || []).filter((r) => r.date === last);
+    const snap = corrigerReleve((d.patrimoine || []).filter((r) => r.date === last), (d.comptes || []).map(rattacher));
     const foyer = snap.find((r) => r.personne === "Foyer") || {};
     const sync = synthese(d, "derniere_synchro").texte;
     let s = `\n\nDONNÉES RÉELLES FINARY (relevé du ${sync ? frDate(sync) : last}, mis à jour chaque semaine)\n`;
