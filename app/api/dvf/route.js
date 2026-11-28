@@ -1,44 +1,29 @@
 // app/api/dvf/route.js
-// Sources DVF :
-//   2020-2025 → resource d7933994 (DVF géolocalisé Etalab, mis à jour semestriellement)
-//   2014-2019 → resources par année (DVF brut DGFiP via cadastre.data.gouv.fr)
-// Supabase gardé en fallback pour les stats historiques
+// Ventes de maisons DVF lues sur l'API tabulaire de data.gouv.fr, un fichier par année ou par semestre.
+// La liste des fichiers vient du jeu de données lui-même (lib/dvf.js), avec un repli sur les identifiants connus.
+//   mode=rue        ventes d'une voie, toute la période publiée
+//   mode=historique toutes les ventes de la commune, évolution par année, médiane des 24 derniers mois publiés
+//   mode=stats      médiane des 24 derniers mois publiés seulement (moins de requêtes)
 import { getSessionUser, unauthorized } from '../../../lib/session';
+import {
+  DATASET_DVF, lireRessources, ressourcesDeRepli, regrouperVentes, medianePrixM2,
+  evolutionParAnnee, debutFenetre24Mois, textePeriode, motsRue, voieCorrespond, normaliserVoie,
+} from '../../../lib/dvf';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const TABULAR_BASE = 'https://tabular-api.data.gouv.fr/api/resources';
-
-// Resource ID du fichier géolocalisé 2020→ (adresses + lat/lng)
-const DVF_RECENT = 'd7933994-2c66-4131-a4da-cf7cd18040a4';
-
-// Resource IDs des fichiers bruts par année 2014-2019 (adresses, pas de lat/lng)
-// Source : cadastre.data.gouv.fr/dvf
-const DVF_PAR_ANNEE = {
-  '2019': '3004168d-bec4-44d9-a781-ef16f41856a2',
-  '2018': '1be77ca5-dc1b-4e50-af2b-0240147e0346',
-  '2017': '7161c9f2-3d91-4caf-afa2-cfe535807f04',
-  '2016': '0ab442c5-57d1-4139-92dd-266bded72d42',
-  '2015': 'f4ca5ea2-a329-4df5-b9ae-b6b5c87f7713',
-  '2014': '463b6c72-8e75-4ad4-a49e-a64e19c1406e',
-};
-
-// Colonnes DVF brut (différentes du fichier géolocalisé)
-const COL_BRUT = {
-  commune:  'code_commune',
-  voie:     'adresse_nom_voie',
-  type:     'type_local',
-  nature:   'nature_mutation',
-  date:     'date_mutation',
-  prix:     'valeur_fonciere',
-  surface:  'surface_reelle_bati',
-  pieces:   'nombre_pieces_principales',
-  terrain:  'surface_terrain',
-  lat:      'latitude',
-  lng:      'longitude',
-};
-const SUPABASE_URL  = process.env.SUPABASE_URL;
-const SUPABASE_KEY  = process.env.SUPABASE_ANON_KEY;
+const LISTE_RESSOURCES = `https://www.data.gouv.fr/api/2/datasets/${DATASET_DVF}/resources/?page_size=100`;
+const COLONNES = [
+  '__id', 'id_mutation', 'date_mutation', 'valeur_fonciere', 'adresse_numero', 'adresse_suffixe', 'adresse_nom_voie',
+  'code_commune', 'nom_commune', 'surface_reelle_bati', 'nombre_pieces_principales', 'surface_terrain',
+  'id_parcelle', 'nature_culture', 'latitude', 'longitude',
+].join(',');
+const TAILLE_PAGE = 200;
+const PAGES_MAX = 5;           // 1 000 lignes par fichier et par commune, assez pour les communes suivies
+const CACHE_SECONDES = 21600;  // les fichiers changent deux fois par an
+const SOURCE = 'DVF géolocalisées, DGFiP et Etalab, data.gouv.fr';
 
 const COMMUNES_94 = {
   '94067': 'Saint-Mandé',         '94080': 'Vincennes',
@@ -53,243 +38,156 @@ const COMMUNES_94 = {
   '94028': 'Créteil',
 };
 
-// ─── DVF tabular API (2014-2025, avec adresses) ───────────────────────────────
-
-// Fetch depuis le fichier géolocalisé récent (2020→, avec lat/lng)
-async function fetchDVFRecent({ commune, rue, dateMin, pageSize = 200 }) {
-  const params = new URLSearchParams({
-    'code_commune__exact': commune,
-    'type_local__exact':   'Maison',
-    'date_mutation__sort': 'desc',
-    'page_size':           String(Math.min(pageSize, 200)),
-  });
-  if (rue) params.set('adresse_nom_voie__contains', rue.toUpperCase().trim());
-  if (dateMin) params.set('date_mutation__greater', dateMin);
-
-  const url = `${TABULAR_BASE}/${DVF_RECENT}/data/?${params}`;
-  const res = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(15000) });
-  if (!res.ok) { console.error('[DVF recent]', res.status, await res.text().catch(()=>'')); return []; }
-  const json = await res.json();
-  console.log('[DVF recent] résultats:', json.data?.length, '| total:', json.meta?.total);
-
-  const seen = new Set();
-  return (json.data || [])
-    .filter(t => parseFloat(t.surface_reelle_bati) > 0 && parseFloat(t.valeur_fonciere) > 10000
-      && !seen.has(t.id_mutation) && seen.add(t.id_mutation))
-    .map(t => {
-      const surface = parseFloat(t.surface_reelle_bati);
-      const prix    = Math.round(parseFloat(t.valeur_fonciere));
-      return {
-        date: t.date_mutation,
-        adresse: [t.adresse_numero, t.adresse_suffixe, t.adresse_nom_voie].filter(Boolean).join(' '),
-        prix, surface,
-        pieces:  parseInt(t.nombre_pieces_principales) || null,
-        terrain: parseFloat(t.surface_terrain) || null,
-        prixM2:  surface > 0 ? Math.round(prix / surface) : null,
-        lat: parseFloat(t.latitude) || null, lng: parseFloat(t.longitude) || null,
-        commune: t.nom_commune || COMMUNES_94[commune] || commune,
-        source: `DVF data.gouv.fr ${t.date_mutation?.slice(0, 4) || ''}`,
-      };
+async function ressourcesDVF() {
+  try {
+    const res = await fetch(LISTE_RESSOURCES, {
+      headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000), next: { revalidate: CACHE_SECONDES },
     });
-}
-
-// Fetch depuis un fichier brut par année (2014-2019, avec adresses mais sans lat/lng)
-async function fetchDVFAnnee(annee, { commune, rue, pageSize = 200 }) {
-  const rid = DVF_PAR_ANNEE[String(annee)];
-  if (!rid) return [];
-
-  const params = new URLSearchParams({
-    'code_commune__exact':    commune,
-    'type_local__exact':      'Maison',
-    'nature_mutation__exact': 'Vente',
-    'date_mutation__sort':    'desc',
-    'page_size':              String(Math.min(pageSize, 200)),
-  });
-  if (rue) params.set('adresse_nom_voie__contains', rue.toUpperCase().trim());
-
-  const url = `${TABULAR_BASE}/${rid}/data/?${params}`;
-  console.log(`[DVF ${annee}] fetch:`, url);
-  const res = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(15000) });
-
-  if (!res.ok) {
-    const txt = await res.text().catch(() => '');
-    console.error(`[DVF ${annee}] erreur ${res.status}:`, txt.slice(0, 200));
-    return [];
+    if (res.ok) {
+      const liste = lireRessources(await res.json());
+      if (liste.length) return liste;
+      console.error('[DVF] aucune ressource annuelle lisible, repli sur la liste connue');
+    } else {
+      console.error('[DVF] liste des ressources', res.status);
+    }
+  } catch (e) {
+    console.error('[DVF] liste des ressources', e.message);
   }
-  const json = await res.json();
-  console.log(`[DVF ${annee}] résultats:`, json.data?.length, '| total:', json.meta?.total);
-
-  return (json.data || [])
-    .filter(t => parseFloat(t.surface_reelle_bati) > 0 && parseFloat(t.valeur_fonciere) > 10000)
-    .map(t => {
-      const surface = parseFloat(t.surface_reelle_bati);
-      const prix    = Math.round(parseFloat(t.valeur_fonciere));
-      return {
-        date: t.date_mutation,
-        adresse: [t.adresse_numero, t.adresse_suffixe, t.adresse_nom_voie].filter(Boolean).join(' '),
-        prix, surface,
-        pieces:  parseInt(t.nombre_pieces_principales) || null,
-        terrain: parseFloat(t.surface_terrain) || null,
-        prixM2:  surface > 0 ? Math.round(prix / surface) : null,
-        lat: null, lng: null,
-        commune: t.nom_commune || COMMUNES_94[commune] || commune,
-        source: `DVF data.gouv.fr ${annee}`,
-      };
-    });
+  return ressourcesDeRepli();
 }
 
-// Fetch toutes les années historiques en parallèle
-async function fetchDVFHistorique({ commune, rue }) {
-  const annees = ['2019', '2018', '2017', '2016', '2015', '2014'];
-  const results = await Promise.all(annees.map(a => fetchDVFAnnee(a, { commune, rue })));
-  return results.flat();
-}
-
-
-// ─── Supabase (médiane historique uniquement) ─────────────────────────────────
-
-async function fetchSupabaseStats(commune) {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return [];
+// Lignes « Maison » vendues d'un fichier, les plus récentes d'abord, page par page.
+async function lignesRessource(ressource, { commune, rue, depuis }) {
+  if (depuis && ressource.fin < depuis) return { lignes: [], tronque: false, erreur: false, ignore: true };
   const params = new URLSearchParams({
-    'commune_code': `eq.${commune}`,
-    'order':        'date_mutation.desc',
-    'limit':        '500',
-    'select':       'date_mutation,prix,surface,pieces,terrain',
+    code_commune__exact: commune,
+    type_local__exact: 'Maison',
+    nature_mutation__exact: 'Vente',
+    date_mutation__sort: 'desc',
+    __id__sort: 'desc',
+    page_size: String(TAILLE_PAGE),
+    columns: COLONNES,
   });
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/dvf_transactions?${params}`, {
-    headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) return [];
-  return (await res.json()) || [];
+  if (rue) params.set('adresse_nom_voie__contains', rue);
+  if (depuis && depuis > ressource.debut) params.set('date_mutation__greater', depuis); // borne incluse
+  let url = `${TABULAR_BASE}/${ressource.id}/data/?${params}`;
+  const lignes = [];
+  for (let page = 0; page < PAGES_MAX && url; page++) {
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000), next: { revalidate: CACHE_SECONDES },
+      });
+      if (!res.ok) {
+        console.error(`[${ressource.titre}] ${res.status}`, (await res.text().catch(() => '')).slice(0, 200));
+        return { lignes, tronque: false, erreur: true };
+      }
+      const json = await res.json();
+      lignes.push(...(json.data || []));
+      const suivant = json.links?.next;
+      url = typeof suivant === 'string' && suivant.startsWith(`${TABULAR_BASE}/${ressource.id}/`) ? suivant : null;
+    } catch (e) {
+      console.error(`[${ressource.titre}]`, e.message);
+      return { lignes, tronque: false, erreur: true };
+    }
+  }
+  return { lignes, tronque: Boolean(url), erreur: false };
 }
 
-// ─── Utilitaires ──────────────────────────────────────────────────────────────
-
-function mediane(arr) {
-  if (!arr.length) return null;
-  const sorted = [...arr].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0
-    ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
-    : Math.round(sorted[mid]);
+async function ventesCommune(ressources, { commune, rue, depuis }) {
+  const voie = rue ? motsRue(rue) : null;
+  const resultats = await Promise.all(ressources.map((r) => lignesRessource(r, { commune, rue: voie?.filtre, depuis })));
+  const lues = ressources.filter((_, i) => !resultats[i].erreur && !resultats[i].ignore);
+  let lignes = resultats.flatMap((r) => r.lignes);
+  if (voie) lignes = lignes.filter((l) => voieCorrespond(l.adresse_nom_voie, voie.mots));
+  const debut = depuis || lues[0]?.debut || null;
+  const fin = lues.length ? lues[lues.length - 1].fin : null;
+  return {
+    ventes: regrouperVentes(lignes, { communeNom: COMMUNES_94[commune] }),
+    ressources: lues,
+    ressourcesEnErreur: ressources.filter((_, i) => resultats[i].erreur).map((r) => r.titre),
+    tronque: resultats.some((r) => r.tronque),
+    debut, fin,
+  };
 }
 
-// ─── HANDLER ─────────────────────────────────────────────────────────────────
+const ENTETES = { 'Cache-Control': 'private, max-age=3600' };
+const indisponible = () => Response.json(
+  { error: 'Les données DVF de data.gouv.fr ne répondent pas. Réessayez plus tard.' },
+  { status: 502, headers: { 'Cache-Control': 'no-store' } },
+);
 
 export async function GET(request) {
   if (!getSessionUser(request)) return unauthorized();
   const { searchParams } = new URL(request.url);
   const mode    = searchParams.get('mode') || 'rue';
-  const commune = searchParams.get('commune');
-  const rue     = searchParams.get('rue');
+  const commune = (searchParams.get('commune') || '').trim();
+  const rue     = normaliserVoie(searchParams.get('rue')).slice(0, 80);
 
-  if (!commune) return Response.json({ error: 'commune requis' }, { status: 400 });
+  if (!/^[0-9][0-9AB][0-9]{3}$/.test(commune)) return Response.json({ error: 'commune requis (code INSEE)' }, { status: 400 });
+  if (!['rue', 'historique', 'stats'].includes(mode)) {
+    return Response.json({ error: 'mode invalide (rue | historique | stats)' }, { status: 400 });
+  }
+  if (mode === 'rue' && !rue) return Response.json({ error: 'rue requis' }, { status: 400 });
+  const nomCommune = COMMUNES_94[commune] || commune;
 
   try {
+    const ressources = await ressourcesDVF();
 
-    // ── MODE RUE : recherche par voie 2014-2025 ───────────────────────────────
-    if (mode === 'rue') {
-      if (!rue) return Response.json({ error: 'rue requis' }, { status: 400 });
-
-      // Deux requêtes en parallèle pour couvrir toute la période :
-      // - 2020-2025 : données récentes (tri desc, les plus récentes d'abord)
-      // - 2014-2019 : données historiques (même rue, même commune)
-      const [recent, ancien] = await Promise.all([
-        fetchDVFRecent({ commune, rue, dateMin: '2020-01-01' }),
-        fetchDVFHistorique({ commune, rue }),
-      ]);
-
-      const transactions = [...recent, ...ancien]
-        .sort((a, b) => new Date(b.date) - new Date(a.date));
-
-      return Response.json({
-        mode: 'rue',
-        commune: COMMUNES_94[commune] || commune,
-        rue: rue.toUpperCase().trim(),
-        nb: transactions.length,
-        nb_recents: recent.length,
-        nb_historiques: ancien.length,
-        transactions,
-        source: 'DVF data.gouv.fr 2014-2025 (DGFiP/Etalab)',
-      }, { headers: { 'Cache-Control': 'public, max-age=3600' } });
-    }
-
-    // ── MODE HISTORIQUE : toutes les transactions 2014-2025 ───────────────────
-    if (mode === 'historique') {
-      // Fetch 2014-2019 et 2020-2025 en parallèle (deux requêtes pour contourner
-      // la limite de page_size=500 sur une grande plage)
-      const [recent, ancien] = await Promise.all([
-        fetchDVFRecent({ commune, dateMin: '2020-01-01' }),
-        fetchDVFHistorique({ commune, rue: null }),
-      ]);
-
-      const all = [...recent, ...ancien].sort((a, b) => new Date(b.date) - new Date(a.date));
-
-      // Médiane récente (2 dernières années) pour l'estimateur
-      const cutoff = new Date(); cutoff.setFullYear(cutoff.getFullYear() - 2);
-      const prixM2Recents = recent
-        .filter(t => new Date(t.date) >= cutoff)
-        .map(t => t.prixM2).filter(p => p && p > 1000 && p < 20000);
-
-      // Évolution par année
-      const byYear = {};
-      all.forEach(t => {
-        const y = t.date?.slice(0, 4);
-        if (!y) return;
-        if (!byYear[y]) byYear[y] = { nb: 0, prixM2: [] };
-        byYear[y].nb++;
-        if (t.prixM2 && t.prixM2 > 1000 && t.prixM2 < 20000) byYear[y].prixM2.push(t.prixM2);
-      });
-
-      const evolution = Object.entries(byYear)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([year, d]) => ({ year, nb: d.nb, prixM2Median: mediane(d.prixM2) }));
-
-      return Response.json({
-        mode: 'historique',
-        commune: COMMUNES_94[commune] || commune,
-        prix_m2_median: mediane(prixM2Recents),
-        nb: all.length,
-        nb_recents: recent.length,
-        nb_historiques: ancien.length,
-        transactions: all.slice(0, 500),
-        evolution,
-        source: 'DVF data.gouv.fr 2014-2025 (DGFiP/Etalab) — adresses complètes',
-      }, { headers: { 'Cache-Control': 'public, max-age=3600' } });
-    }
-
-    // ── MODE STATS : prix médian commune ─────────────────────────────────────
+    // ── MODE STATS : médiane des 24 derniers mois publiés ────────────────────
     if (mode === 'stats') {
-      const [recent, histo] = await Promise.all([
-        fetchDVFRecent({ commune, dateMin: '2023-01-01' }),
-        fetchSupabaseStats(commune),
-      ]);
-
-      const cutoff = new Date(); cutoff.setFullYear(cutoff.getFullYear() - 2);
-      const prixM2Recent = recent
-        .filter(t => new Date(t.date) >= cutoff)
-        .map(t => t.prixM2).filter(p => p && p > 1000 && p < 20000);
-
-      const prixM2Histo = histo
-        .filter(r => r.surface > 0 && r.prix > 0)
-        .map(r => Math.round(r.prix / r.surface))
-        .filter(p => p > 1000 && p < 20000);
-
+      const fin = ressources.at(-1)?.fin;
+      const depuis = fin ? debutFenetre24Mois(fin) : null;
+      const d = await ventesCommune(ressources, { commune, depuis });
+      if (!d.ressources.length) return indisponible();
+      const m = medianePrixM2(d.ventes, { depuis });
       return Response.json({
         mode: 'stats',
-        commune: COMMUNES_94[commune] || commune,
-        prix_m2_median:       mediane(prixM2Recent),
-        prix_m2_median_histo: mediane(prixM2Histo),
-        nb_transactions:      recent.length,
-        nb_transactions_histo: histo.length,
-      }, { headers: { 'Cache-Control': 'public, max-age=86400' } });
+        commune: d.ventes[0]?.commune || nomCommune,
+        prix_m2_median: m.prixM2,
+        nb_transactions: m.nb,
+        fenetre_debut: d.debut,
+        fenetre_fin: d.fin,
+        periode: textePeriode(d.debut, d.fin),
+        ressources_en_erreur: d.ressourcesEnErreur,
+        tronque: d.tronque,
+        source: SOURCE,
+      }, { headers: ENTETES });
     }
 
-    return Response.json({ error: 'mode invalide (rue | historique | stats)' }, { status: 400 });
+    const d = await ventesCommune(ressources, { commune, rue: mode === 'rue' ? rue : null });
+    if (!d.ressources.length) return indisponible();
+    const commun = {
+      commune: d.ventes[0]?.commune || nomCommune,
+      nb: d.ventes.length,
+      evolution: evolutionParAnnee(d.ventes, d.ressources),
+      periode_debut: d.debut,
+      periode_fin: d.fin,
+      periode: textePeriode(d.debut, d.fin),
+      ressources_en_erreur: d.ressourcesEnErreur,
+      tronque: d.tronque,
+      source: SOURCE,
+    };
+
+    // ── MODE RUE : ventes d'une voie ─────────────────────────────────────────
+    if (mode === 'rue') {
+      return Response.json({ mode: 'rue', rue, ...commun, transactions: d.ventes }, { headers: ENTETES });
+    }
+
+    // ── MODE HISTORIQUE : toutes les ventes de la commune ────────────────────
+    const depuis = d.fin ? debutFenetre24Mois(d.fin) : null;
+    const m = medianePrixM2(d.ventes, { depuis });
+    return Response.json({
+      mode: 'historique',
+      ...commun,
+      prix_m2_median: m.prixM2,
+      nb_transactions: m.nb,            // ventes derrière la médiane
+      fenetre_debut: depuis,
+      fenetre_fin: d.fin,
+      transactions: d.ventes.slice(0, 500),
+    }, { headers: ENTETES });
 
   } catch (e) {
     console.error('DVF route error:', e.message);
-    return Response.json({ error: e.message }, { status: 500 });
+    return Response.json({ error: e.message }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
   }
 }

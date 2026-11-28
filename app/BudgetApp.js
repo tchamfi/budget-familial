@@ -1089,7 +1089,7 @@ function VillesDVF({ villes, filterSecurite, setFilterSecurite, filterBudget, se
         const batch = villesFiltrees.slice(i, i + batchSize);
         await Promise.all(batch.map(async (v) => {
           try {
-            const res = await fetch(`/api/dvf?mode=historique&commune=${v.insee}`);
+            const res = await fetch(`/api/dvf?mode=stats&commune=${v.insee}`);
             const data = await res.json();
             setDvfData(prev => ({ ...prev, [v.insee]: { loading: false, prixM2: data.prix_m2_median, nb: data.nb_transactions, annee: data.annee, source: data.source, error: !data.prix_m2_median } }));
           } catch {
@@ -1109,7 +1109,7 @@ function VillesDVF({ villes, filterSecurite, setFilterSecurite, filterBudget, se
           <FormField label="Sécurité minimum"><select value={filterSecurite} onChange={e => setFilterSecurite(+e.target.value)} style={styles.select}><option value={3}>3+ étoiles</option><option value={4}>4+ étoiles</option><option value={5}>5 étoiles</option></select></FormField>
         </div>
         <div style={{ marginTop: 12, padding: '8px 12px', background: '#f0fdf4', borderRadius: 8, fontSize: 11, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span>📊</span><span><strong>Prix réels DVF</strong> — Transactions maisons 2022-2025 · Source DGFiP / data.gouv.fr · Médiane sur 3 ans</span>
+          <span>📊</span><span><strong>Prix réels DVF</strong> · Maisons vendues sur les 24 derniers mois publiés · Source DGFiP / data.gouv.fr</span>
         </div>
       </Card>
       <div style={styles.villesGrid}>
@@ -1277,8 +1277,8 @@ function RechercheRueDVF({ styles }) {
     if (!c) return;
     setLoading(true); setError(null); setResults(null); setActiveYear('all'); setFilterTexte('');
     try {
-      // Si rue renseignée → mode rue (2020-2025 avec adresses)
-      // Si commune seule → mode historique (2014-2025 via Supabase + data.gouv.fr)
+      // Rue renseignée : ventes de la voie. Commune seule : toutes les ventes de la commune.
+      // Période : fichiers DVF publiés sur data.gouv.fr (cinq ans environ, voir app/api/dvf/route.js).
       const url = r.trim()
         ? `/api/dvf?mode=rue&commune=${c.code}&rue=${encodeURIComponent(r.trim())}`
         : `/api/dvf?mode=historique&commune=${c.code}`;
@@ -1310,9 +1310,10 @@ function RechercheRueDVF({ styles }) {
         })
     : [];
 
+  // Médiane : une seule maison par vente et prix au m² entre 1 000 et 20 000 €, comme côté serveur.
   const mediane = (() => {
     if (!transactionsFiltrees.length) return null;
-    const prix = transactionsFiltrees.map(t => t.prixM2).filter(Boolean).sort((a, b) => a - b);
+    const prix = transactionsFiltrees.filter(t => (t.maisons || 1) === 1 && t.prixM2 >= 1000 && t.prixM2 <= 20000).map(t => t.prixM2).sort((a, b) => a - b);
     if (!prix.length) return null;
     const mid = Math.floor(prix.length / 2);
     return prix.length % 2 === 0 ? Math.round((prix[mid - 1] + prix[mid]) / 2) : prix[mid];
@@ -1320,6 +1321,10 @@ function RechercheRueDVF({ styles }) {
 
   // ── GRAPHIQUE : prix médian par année (données déjà chargées) ──
   const chartDataAnnees = useMemo(() => {
+    // Évolution calculée par le serveur sur toutes les ventes (la liste, elle, est limitée à 500).
+    if (Array.isArray(results?.evolution)) {
+      return results.evolution.filter(e => e.prixM2Median).map(e => ({ annee: e.year, mediane: e.prixM2Median, nb: e.nbPrix, partiel: e.partiel }));
+    }
     if (!results?.transactions?.length) return [];
     const byYear = {};
     results.transactions.forEach(t => {
@@ -1383,7 +1388,7 @@ function RechercheRueDVF({ styles }) {
             {loading ? '⏳' : '🔍'}
           </button>
         </div>
-        <p style={{ fontSize: 11, color: '#8392a8', marginTop: 8 }}>DVF DGFiP · Maisons · 2020 → 2025 · 200 ventes les plus récentes</p>
+        <p style={{ fontSize: 11, color: '#8392a8', marginTop: 8 }}>DVF DGFiP · Maisons vendues · {results?.periode || 'les cinq dernières années publiées'}</p>
       </div>
 
       {error && <div style={{ background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 10, padding: '12px 16px', fontSize: 13, color: '#991b1b' }}>⚠ {error}</div>}
@@ -1409,7 +1414,7 @@ function RechercheRueDVF({ styles }) {
               <CartesianGrid strokeDasharray="3 3" stroke="#e3eaf5" vertical={false}/>
               <XAxis dataKey="annee" tick={{ fontSize: 12, fill: '#8392a8' }} axisLine={false} tickLine={false}/>
               <YAxis tick={{ fontSize: 11, fill: '#8392a8' }} axisLine={false} tickLine={false} tickFormatter={v => v.toLocaleString('fr-FR')}/>
-              <Tooltip formatter={(v, name) => [v.toLocaleString('fr-FR') + ' €/m²', 'Prix médian']} contentStyle={{ borderRadius: 10, border: 'none', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', fontSize: 13 }} labelStyle={{ fontWeight: 700, color: '#12305c' }}/>
+              <Tooltip formatter={(v, name, item) => [`${v.toLocaleString('fr-FR')} €/m²${item?.payload?.nb ? ` · ${item.payload.nb} ventes` : ''}`, 'Prix médian']} contentStyle={{ borderRadius: 10, border: 'none', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', fontSize: 13 }} labelStyle={{ fontWeight: 700, color: '#12305c' }}/>
               <Bar dataKey="mediane" radius={[6, 6, 0, 0]} fill="#1fb5c9" name="Prix médian/m²">
                 {chartDataAnnees.map((entry, i) => (
                   <Cell key={i} fill={entry.annee === activeYear ? '#12305c' : '#1fb5c9'} opacity={activeYear === 'all' || entry.annee === activeYear ? 1 : 0.35}/>
@@ -1417,6 +1422,11 @@ function RechercheRueDVF({ styles }) {
               </Bar>
             </BarChart>
           </ResponsiveContainer>
+          {chartDataAnnees.some(e => e.partiel) && (
+            <p style={{ fontSize: 11, color: '#8392a8', marginTop: 6 }}>
+              Années incomplètes : {chartDataAnnees.filter(e => e.partiel).map(e => `${e.annee} (${e.partiel})`).join(', ')}.
+            </p>
+          )}
           {/* Tendance */}
           {chartDataAnnees.length >= 2 && (() => {
             const first = chartDataAnnees[0].mediane;
@@ -1463,7 +1473,7 @@ function RechercheRueDVF({ styles }) {
                     </div>
                     {mediane && <div style={{ textAlign: 'right' }}><div style={{ fontSize: 10, color: '#8392a8', textTransform: 'uppercase', fontWeight: 600 }}>Prix médian</div><div style={{ fontSize: 18, fontWeight: 700, color: '#1fb5c9' }}>{fmtM2Local(mediane)}</div></div>}
                   </div>
-                  {/* Filtre texte local — utile surtout pour les données 2014-2019 sans adresse */}
+                  {/* Filtre texte local sur les ventes chargées */}
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <input
                       type="text"
@@ -1490,7 +1500,7 @@ function RechercheRueDVF({ styles }) {
                       <div style={{ fontSize: 13, fontWeight: 600, color: '#12305c' }}>{t.adresse}</div>
                       <div style={{ fontSize: 11, color: '#8392a8', marginTop: 2 }}>
                         {new Date(t.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
-                        {t.pieces ? ` · ${t.pieces} pièces` : ''}{t.terrain ? ` · terrain ${t.terrain} m²` : ''}
+                        {t.maisons > 1 ? ` · ${t.maisons} maisons, prix global` : ''}{t.pieces ? ` · ${t.pieces} pièces` : ''}{t.terrain ? ` · terrain ${t.terrain} m²` : ''}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: 12 }}>
@@ -1509,13 +1519,13 @@ function RechercheRueDVF({ styles }) {
       {/* Source des données */}
       {results && (
         <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: '12px 16px', fontSize: 12, color: '#15803d', display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-          <span style={{ fontSize: 16 }}>✅</span>
+          <span style={{ fontSize: 16 }}>{results.ressources_en_erreur?.length ? '⚠️' : '✅'}</span>
           <span>
-            <strong>Historique complet 2014-2025</strong> —{' '}
-            {results.nb_historiques > 0
-              ? `${results.nb_historiques} ventes 2014-2019 (Cerema/Supabase) + ${results.nb_recents} ventes 2020-2025 (DGFiP)`
-              : `Données DVF data.gouv.fr 2020-2025`
-            }
+            <strong>Ventes DVF {results.periode}</strong> · {results.nb} vente{results.nb > 1 ? 's' : ''} de maisons · {results.source || 'DVF data.gouv.fr'}
+            {results.mode === 'historique' && results.nb > (results.transactions?.length || 0) ? ` · liste limitée aux ${results.transactions.length} plus récentes` : ''}
+            {results.tronque ? ' · commune très active : seules les ventes les plus récentes de chaque année sont chargées' : ''}
+            {results.ressources_en_erreur?.length ? ` · fichiers indisponibles : ${results.ressources_en_erreur.join(', ')}` : ''}
+            . Les ventes plus anciennes ne sont plus publiées par la DGFiP.
           </span>
         </div>
       )}
@@ -1583,7 +1593,7 @@ function MarcheAnnonces() {
     if (!communeSelectee?.code) return;
     setDvfLoading(true);
     setDvfData(null);
-    fetch(`/api/dvf?mode=historique&commune=${communeSelectee.code}`)
+    fetch(`/api/dvf?mode=stats&commune=${communeSelectee.code}`)
       .then(r => r.json())
       .then(d => { setDvfData(d); setDvfLoading(false); })
       .catch(() => setDvfLoading(false));
@@ -1683,7 +1693,7 @@ function MarcheAnnonces() {
             <div style={{ fontSize: 18, fontWeight: 700, color: '#13a1b5' }}>
               {dvfLoading ? '...' : prixM2Estime ? `${prixM2Estime.toLocaleString('fr-FR')} €/m²` : 'N/A'}
             </div>
-            <div style={{ fontSize: 11, opacity: 0.6, marginTop: 2 }}>Maisons vendues 2022-2025</div>
+            <div style={{ fontSize: 11, opacity: 0.6, marginTop: 2 }}>{dvfData?.periode ? `Maisons vendues ${dvfData.periode}` : 'Maisons vendues'}</div>
           </div>
           <div>
             <div style={{ fontSize: 11, opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>Surface estimée</div>
@@ -1793,7 +1803,7 @@ function MarcheImmobilier({ r, surfaceMin, nbChambres, styles }) {
   useEffect(() => {
     if (!communeSelectee?.code) return;
     setDvfData(null);
-    fetch(`/api/dvf?mode=historique&commune=${communeSelectee.code}`)
+    fetch(`/api/dvf?mode=stats&commune=${communeSelectee.code}`)
       .then(r => r.json()).then(setDvfData).catch(() => {});
   }, [communeSelectee?.code]);
 
@@ -1852,7 +1862,7 @@ function MarcheImmobilier({ r, surfaceMin, nbChambres, styles }) {
         {/* Indicateur DVF */}
         {prixM2 && (
           <div style={{ marginTop: 12, display: 'flex', gap: 16, padding: '10px 14px', background: '#f9f5ee', borderRadius: 10, fontSize: 13, flexWrap: 'wrap' }}>
-            <span>📊 Prix DVF médian : <strong>{prixM2.toLocaleString('fr-FR')} €/m²</strong></span>
+            <span>📊 Prix DVF médian : <strong>{prixM2.toLocaleString('fr-FR')} €/m²</strong>{dvfData?.nb_transactions ? ` (${dvfData.nb_transactions} ventes, ${dvfData.periode})` : ''}</span>
             <span>→ Surface estimée : <strong style={{ color: surfaceEstimee >= surfaceMin ? '#16a34a' : '#dc2626' }}>{surfaceEstimee} m²</strong></span>
             <span style={{ color: surfaceEstimee >= surfaceMin ? '#16a34a' : '#dc2626' }}>
               {surfaceEstimee >= surfaceMin ? '✅ Budget cohérent' : `❌ Manque ~${Math.round((surfaceMin - surfaceEstimee) * prixM2 / 1000)}k€`}
@@ -1903,7 +1913,7 @@ function EstimationBienDVF({ prixVente, onPrixChange }) {
 
   useEffect(() => {
     setLoading(true);
-    fetch(`/api/dvf?mode=historique&commune=${communeCode}`)
+    fetch(`/api/dvf?mode=stats&commune=${communeCode}`)
       .then(r => r.json())
       .then(d => { setDvfData(d); setLoading(false); })
       .catch(() => setLoading(false));
@@ -1964,7 +1974,7 @@ function EstimationBienDVF({ prixVente, onPrixChange }) {
             📊 Estimation DVF de votre bien
             {loading && <span style={{ fontSize: 11, background: '#bae6fd', color: '#0369a1', padding: '2px 8px', borderRadius: 6 }}>⏳ Chargement…</span>}
           </div>
-          <div style={{ fontSize: 12, color: '#38bdf8', marginTop: 4 }}>Basé sur les ventes réelles DVF · Mise à jour semestrielle</div>
+          <div style={{ fontSize: 12, color: '#38bdf8', marginTop: 4 }}>{dvfData?.nb_transactions ? `Médiane de ${dvfData.nb_transactions} ventes de maisons, ${dvfData.periode} · Source DVF` : 'Basé sur les ventes réelles DVF · Mise à jour semestrielle'}</div>
         </div>
         {estimCentrale && (
           <div style={{ textAlign: 'right' }}>
