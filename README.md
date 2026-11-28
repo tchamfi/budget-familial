@@ -42,6 +42,17 @@ Un compte qui porte le prénom d'une fille est à elle, même si Finary le range
 
 `lib/postes.js` donne le nom français de chaque poste et son icône.
 
+### Simulateur IR
+
+`app/SimulateurIR.js` affiche le calcul, `lib/impot.js` le fait. Les saisies restent dans le navigateur.
+
+- Deux barèmes : revenus 2026 (impôt 2027) avec les seuils du projet de loi de finances pour 2027, pas encore voté, et revenus 2025 (impôt 2026) avec la loi de finances pour 2026.
+- On saisit le salaire net imposable de l'année (cumul du bulletin de décembre). Le site retire la déduction de 10 % (minimum et maximum de l'article 83 du CGI), puis le déficit foncier (jusqu'à 10 700 €), applique le barème, le plafonnement du quotient familial et la décote.
+- Réductions (dons) bornées à l'impôt. Crédits (emploi à domicile, garde d'enfants de moins de 6 ans) remboursés au-delà.
+- Prélèvement à la source : le montant prélevé sur l'année, saisi par personne. Sans ce montant, le taux est appliqué au salaire net imposable, comme le fait l'employeur. L'avance de janvier sur les crédits, déjà touchée, est reprise dans le solde.
+- Le bouton « Mettre à jour le barème » lit sur OpenFisca France (`/api/bareme`) le dernier barème publié par une loi de finances : tranches, plafond par demi-part, décote, déduction de 10 %. Les valeurs sont contrôlées avant usage. Un barème voté remplace le projet de la même année. Tant que la loi de finances pour 2027 n'est pas publiée, OpenFisca renvoie le barème des revenus 2025 et le simulateur garde le projet pour 2026.
+- Quand OpenFisca n'a pas encore le minimum et le maximum de la déduction de 10 % (décret de fin mai), la route les relève comme la première tranche, année par année, et le signale.
+
 ### Masquer les montants
 
 Le bouton œil du bandeau masque tous les montants du site (« 214 380 € » devient « ••• € »), sur tous les onglets, réponses de l'assistant et infobulles des graphiques comprises. Les pourcentages, dates et libellés restent lisibles. Les champs de saisie numériques sont floutés tant qu'on ne clique pas dedans, l'axe des montants des graphiques est caché. Le choix est gardé dans le navigateur.

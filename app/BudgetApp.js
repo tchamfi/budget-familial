@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { BarChart, Bar, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import { SimulateurIR } from "./SimulateurIR";
 import { useFinary, PatrimoineTab, BudgetReelTab, finaryContext } from "./FinaryTabs";
 import { OperationsTab } from "./OperationsTab";
 import { ComptesTab } from "./ComptesTab";
@@ -9,41 +10,6 @@ import { useMontantsMasques, BoutonMontants } from "./discret";
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const fmt = (n) => new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n||0);
-
-// === BARÈME IR 2026 (revenus 2025) ===
-const IR_TRANCHES = [{min:0,max:11600,taux:0},{min:11600,max:29579,taux:0.11},{min:29579,max:84577,taux:0.30},{min:84577,max:181917,taux:0.41},{min:181917,max:Infinity,taux:0.45}];
-const PLAFOND_QF = 1807;
-const DECOTE_SOLO = 897;
-const DECOTE_COUPLE = 1483;
-const DECOTE_TAUX = 0.4525;
-
-function calculerIR(revenuImposable, nbParts, isCouple=true) {
-  const qf = revenuImposable / nbParts;
-  let impotParPart = 0;
-  for (const t of IR_TRANCHES) {
-    if (qf <= t.min) break;
-    impotParPart += (Math.min(qf, t.max) - t.min) * t.taux;
-  }
-  let impotBrut = impotParPart * nbParts;
-  const partsBase = isCouple ? 2 : 1;
-  const demiPartsSupp = (nbParts - partsBase) * 2;
-  if (demiPartsSupp > 0) {
-    const qfBase = revenuImposable / partsBase;
-    let impotBase = 0;
-    for (const t of IR_TRANCHES) { if (qfBase <= t.min) break; impotBase += (Math.min(qfBase, t.max) - t.min) * t.taux; }
-    impotBase *= partsBase;
-    const avantage = impotBase - impotBrut;
-    const plafond = demiPartsSupp * PLAFOND_QF;
-    if (avantage > plafond) impotBrut = impotBase - plafond;
-  }
-  const seuilDecote = isCouple ? 3277 : 1982;
-  if (impotBrut > 0 && impotBrut < seuilDecote) {
-    const forfait = isCouple ? DECOTE_COUPLE : DECOTE_SOLO;
-    const decote = forfait - (impotBrut * DECOTE_TAUX);
-    if (decote > 0) impotBrut = Math.max(0, impotBrut - decote);
-  }
-  return Math.round(impotBrut);
-}
 
 function GlobalStyles(){return(<style dangerouslySetInnerHTML={{__html:`
   @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap');
@@ -443,191 +409,6 @@ function AIAssistant({finaryData}){
   </div>);
 }
 
-function TaxSimulator(){
-  const[revL,setRevL]=useState(30000);
-  const[revO,setRevO]=useState(50000);
-  const[situation,setSituation]=useState("couple");
-  const[enfants,setEnfants]=useState(2);
-  const[donsAssoc,setDonsAssoc]=useState(0);
-  const[emploiDomicile,setEmploiDomicile]=useState(0);
-  const[gardeEnfants,setGardeEnfants]=useState(0);
-  const[deficitFoncier,setDeficitFoncier]=useState(0);
-  const[autresReductions,setAutresReductions]=useState(0);
-  const[autresCredits,setAutresCredits]=useState(0);
-  const[tauxPASL,setTauxPASL]=useState(0);
-  const[tauxPASO,setTauxPASO]=useState(0);
-  const[editPAS,setEditPAS]=useState(false);
-  const[result,setResult]=useState(null);
-
-  const calculate=()=>{
-    const revTotal=revL+revO;
-    const isCouple=situation==="couple";
-    const partsBase=isCouple?2:1;
-    const partsEnfants=enfants<=2?enfants*0.5:1+((enfants-2)*1);
-    const nbParts=partsBase+partsEnfants;
-    const impotBrut=calculerIR(revTotal,nbParts,isCouple);
-    const redDons=Math.min(donsAssoc*0.66,revTotal*0.20);
-    const redEmploi=Math.min(emploiDomicile*0.50,isCouple?12000:6000);
-    const redGarde=Math.min(gardeEnfants*0.50,enfants*1150);
-    const redDeficit=Math.min(deficitFoncier,10700);
-    const totalReductions=redDons+redEmploi+redGarde+redDeficit+autresReductions;
-    const totalCredits=autresCredits;
-    const impotNet=Math.max(0,impotBrut-totalReductions);
-    const solde=Math.max(0,impotNet)-totalCredits;
-    const pasL=revL*(tauxPASL/100);
-    const pasO=revO*(tauxPASO/100);
-    const totalPAS=pasL+pasO;
-    const soldeAPayerOuRestituer=Math.round(solde-totalPAS);
-    const qf=revTotal/nbParts;
-    let tmi=0;
-    for(const t of IR_TRANCHES){if(qf>t.min)tmi=t.taux*100;}
-    const detail=[];
-    for(const t of IR_TRANCHES){
-      if(qf<=t.min)break;
-      const montant=((Math.min(qf,t.max)-t.min)*t.taux)*nbParts;
-      detail.push({tranche:`${fmt(t.min)} — ${t.max===Infinity?"∞":fmt(t.max)}`,taux:`${(t.taux*100).toFixed(0)}%`,montant:Math.round(montant)});
-    }
-    const tauxMoyen=revTotal>0?((impotNet/revTotal)*100):0;
-    const tauxPASSugL=revL>0&&revTotal>0?((impotNet*(revL/revTotal))/revL*100):0;
-    const tauxPASSugO=revO>0&&revTotal>0?((impotNet*(revO/revTotal))/revO*100):0;
-    setResult({impotBrut,totalReductions,impotNet,totalCredits,solde,totalPAS,pasL,pasO,soldeAPayerOuRestituer,tauxMoyen:tauxMoyen.toFixed(1),tmi:tmi.toFixed(0),nbParts,revTotal,detail,mensuel:Math.round(impotNet/12),tauxPASSugL:tauxPASSugL.toFixed(1),tauxPASSugO:tauxPASSugO.toFixed(1),redDons,redEmploi,redGarde,redDeficit});
-  };
-  useEffect(()=>{calculate();},[revL,revO,situation,enfants,donsAssoc,emploiDomicile,gardeEnfants,deficitFoncier,autresReductions,autresCredits,tauxPASL,tauxPASO]);
-
-  const ls={fontSize:11,fontWeight:600,color:"#4b5b72",marginBottom:6,display:"block",textTransform:"uppercase",letterSpacing:"0.05em"};
-  const is={padding:"10px 14px",border:"1px solid #d5dde8",borderRadius:10,fontSize:14,width:"100%",outline:"none",boxSizing:"border-box",background:"#f6f8fb",fontFamily:"'Manrope',sans-serif",textAlign:"right"};
-  const inputRow=(label,value,setter,hint)=>(
-    <div key={label}>
-      <label style={ls}>{label}</label>
-      <input style={is} type="number" value={value} onChange={e=>setter(+e.target.value)} placeholder="0"/>
-      {hint&&<div style={{fontSize:10,color:"#8392a8",marginTop:3}}>{hint}</div>}
-    </div>
-  );
-
-  const soldePositif=(result?.soldeAPayerOuRestituer||0)>0;
-  const soldeNeutre=(result?.soldeAPayerOuRestituer||0)===0;
-
-  return(<div>
-    <style dangerouslySetInnerHTML={{__html:`.tax-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;}@media(max-width:768px){.tax-grid{grid-template-columns:1fr!important;}}`}}/>
-    <div className="tax-grid">
-    {/* COLONNE GAUCHE */}
-    <div style={{display:"flex",flexDirection:"column",gap:16}}>
-
-      <div style={{background:"#fff",borderRadius:28,padding:24,boxShadow:"0 1px 2px rgba(11,27,51,.05),0 18px 36px -16px rgba(18,48,92,.28)"}}>
-        <h3 style={{fontFamily: "'Manrope',sans-serif", fontWeight: 800,fontSize:18,marginBottom:16}}>📊 Paramètres fiscaux</h3>
-        <div style={{display:"flex",flexDirection:"column",gap:14}}>
-          {inputRow("Revenu net imposable — Lionel",revL,setRevL)}
-          {inputRow("Revenu net imposable — Ophélie",revO,setRevO)}
-          <div><label style={ls}>Situation</label><div style={{display:"flex",gap:8}}>{[["couple","Marié / Pacsé"],["solo","Célibataire"]].map(([v,l])=><button key={v} className="btn-press" onClick={()=>setSituation(v)} style={{flex:1,padding:"10px",border:situation===v?"2px solid #12305c":"1px solid #d5dde8",borderRadius:10,cursor:"pointer",fontSize:13,fontWeight:situation===v?700:400,background:situation===v?"rgba(18,48,92,0.04)":"#fff",color:situation===v?"#12305c":"#4b5b72"}}>{l}</button>)}</div></div>
-          <div><label style={ls}>Enfants à charge</label><div style={{display:"flex",gap:6}}>{[0,1,2,3,4,5].map(n=><button key={n} className="btn-press" onClick={()=>setEnfants(n)} style={{width:42,height:42,border:enfants===n?"2px solid #12305c":"1px solid #d5dde8",borderRadius:10,cursor:"pointer",fontSize:15,fontWeight:enfants===n?700:400,background:enfants===n?"rgba(18,48,92,0.04)":"#fff",color:enfants===n?"#12305c":"#4b5b72"}}>{n}</button>)}</div></div>
-          <div style={{padding:"10px 14px",background:"#eef2f8",borderRadius:10,fontSize:12,color:"#4b5b72"}}>Barème IR 2026 (revenus 2025) — <strong style={{color:"#12305c"}}>{result?.nbParts} parts fiscales</strong></div>
-        </div>
-      </div>
-
-      <div style={{background:"#fff",borderRadius:28,padding:24,boxShadow:"0 1px 2px rgba(11,27,51,.05),0 18px 36px -16px rgba(18,48,92,.28)"}}>
-        <h3 style={{fontFamily: "'Manrope',sans-serif", fontWeight: 800,fontSize:16,marginBottom:16}}>💚 Réductions & Crédits d&apos;impôt</h3>
-        <div style={{display:"flex",flexDirection:"column",gap:12}}>
-          {inputRow("Dons aux associations (€ versés)",donsAssoc,setDonsAssoc,"Réduction = 66% dans la limite de 20% du RNI"+(result?.redDons>0?` → ${fmt(result.redDons)}`:""))}
-          {inputRow("Emploi à domicile (€ dépensés)",emploiDomicile,setEmploiDomicile,"Réduction = 50%, plafond 6 000€ (12 000€ couple)"+(result?.redEmploi>0?` → ${fmt(result.redEmploi)}`:""))}
-          {inputRow("Garde enfants hors domicile (€)",gardeEnfants,setGardeEnfants,"Crédit = 50%, plafond 1 150€/enfant"+(result?.redGarde>0?` → ${fmt(result.redGarde)}`:""))}
-          {inputRow("Déficit foncier (€)",deficitFoncier,setDeficitFoncier,"Réduction directe, plafond 10 700€/an"+(result?.redDeficit>0?` → ${fmt(result.redDeficit)}`:""))}
-          {inputRow("Autres réductions (€)",autresReductions,setAutresReductions)}
-          {inputRow("Autres crédits d'impôt (€)",autresCredits,setAutresCredits,"Remboursables si supérieur à l'impôt")}
-          {(result?.totalReductions||0)>0&&<div style={{padding:"10px 14px",background:"#f0fdf4",borderRadius:10,fontSize:12,color:"#15803d",fontWeight:600}}>✓ Total réductions : {fmt(result.totalReductions)} → économie réelle sur l&apos;impôt</div>}
-        </div>
-      </div>
-
-      <div style={{background:"#fff",borderRadius:28,padding:24,boxShadow:"0 1px 2px rgba(11,27,51,.05),0 18px 36px -16px rgba(18,48,92,.28)"}}>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
-          <h3 style={{fontFamily: "'Manrope',sans-serif", fontWeight: 800,fontSize:16,margin:0}}>🏦 Prélèvement à la source (PAS)</h3>
-          <button className="btn-press" onClick={()=>setEditPAS(p=>!p)} style={{padding:"6px 14px",background:editPAS?"#12305c":"transparent",color:editPAS?"#f6f8fb":"#4b5b72",border:"1px solid #d5dde8",borderRadius:8,cursor:"pointer",fontSize:11,fontWeight:600}}>{editPAS?"Fermer":"Modifier"}</button>
-        </div>
-        {editPAS?(
-          <div style={{display:"flex",flexDirection:"column",gap:14}}>
-            <div>
-              <label style={ls}>Taux PAS Lionel (%)</label>
-              <input style={is} type="number" step="0.1" value={tauxPASL} onChange={e=>setTauxPASL(+e.target.value)}/>
-              <div style={{fontSize:10,color:"#8392a8",marginTop:3}}>Taux suggéré selon votre impôt : {result?.tauxPASSugL}%</div>
-            </div>
-            <div>
-              <label style={ls}>Taux PAS Ophélie (%)</label>
-              <input style={is} type="number" step="0.1" value={tauxPASO} onChange={e=>setTauxPASO(+e.target.value)}/>
-              <div style={{fontSize:10,color:"#8392a8",marginTop:3}}>Taux suggéré selon votre impôt : {result?.tauxPASSugO}%</div>
-            </div>
-            <div style={{display:"flex",gap:8}}>
-              <button className="btn-press" onClick={()=>{setTauxPASL(+parseFloat(result?.tauxPASSugL||0).toFixed(1));setTauxPASO(+parseFloat(result?.tauxPASSugO||0).toFixed(1));}} style={{padding:"8px 14px",background:"#12305c",color:"#f6f8fb",border:"none",borderRadius:8,cursor:"pointer",fontSize:12,fontWeight:600}}>Utiliser les taux calculés</button>
-              <button className="btn-press" onClick={()=>{setTauxPASL(0);setTauxPASO(0);}} style={{padding:"8px 14px",background:"transparent",color:"#4b5b72",border:"1px solid #d5dde8",borderRadius:8,cursor:"pointer",fontSize:12,fontWeight:600}}>Remettre à 0</button>
-            </div>
-          </div>
-        ):(
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
-            <div style={{background:"#eef2f8",borderRadius:10,padding:"12px 14px"}}><div style={{fontSize:10,color:"#4b5b72",marginBottom:4,textTransform:"uppercase",fontWeight:600}}>PAS Lionel</div><div style={{fontSize:20,fontWeight:700}}>{tauxPASL}%</div><div style={{fontSize:11,color:"#4b5b72"}}>{fmt(result?.pasL||0)}/an</div></div>
-            <div style={{background:"#eef2f8",borderRadius:10,padding:"12px 14px"}}><div style={{fontSize:10,color:"#4b5b72",marginBottom:4,textTransform:"uppercase",fontWeight:600}}>PAS Ophélie</div><div style={{fontSize:20,fontWeight:700}}>{tauxPASO}%</div><div style={{fontSize:11,color:"#4b5b72"}}>{fmt(result?.pasO||0)}/an</div></div>
-          </div>
-        )}
-      </div>
-    </div>
-
-    {/* COLONNE DROITE — Résultats */}
-    <div style={{display:"flex",flexDirection:"column",gap:14}}>
-
-      <div style={{background:"linear-gradient(135deg,#12305c,#2a5394)",borderRadius:16,padding:28,color:"#f6f8fb"}}>
-        <div style={{fontSize:11,textTransform:"uppercase",letterSpacing:"0.08em",color:"#c9d5e8",marginBottom:8}}>Impôt net estimé</div>
-        <div style={{fontFamily: "'Manrope',sans-serif", fontWeight: 800,fontSize:42,lineHeight:1}}>{fmt(result?.impotNet||0)}</div>
-        <div style={{fontSize:14,color:"#c9d5e8",marginTop:8}}>soit {fmt(result?.mensuel||0)} / mois</div>
-        {(result?.totalReductions||0)>0&&<div style={{marginTop:12,fontSize:12,color:"#4ade80"}}>✓ Économie : {fmt(result?.totalReductions)} de réductions appliquées</div>}
-      </div>
-
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
-        <div style={{background:"#fff",borderRadius:20,padding:14,boxShadow:"0 1px 2px rgba(11,27,51,.05),0 18px 36px -16px rgba(18,48,92,.28)",textAlign:"center"}}><div style={{fontSize:10,color:"#4b5b72",textTransform:"uppercase",marginBottom:4}}>Taux moyen</div><div style={{fontSize:20,fontWeight:800,color:"#12305c"}}>{result?.tauxMoyen}%</div></div>
-        <div style={{background:"#fff",borderRadius:20,padding:14,boxShadow:"0 1px 2px rgba(11,27,51,.05),0 18px 36px -16px rgba(18,48,92,.28)",textAlign:"center"}}><div style={{fontSize:10,color:"#4b5b72",textTransform:"uppercase",marginBottom:4}}>TMI</div><div style={{fontSize:20,fontWeight:800,color:"#12305c"}}>{result?.tmi}%</div></div>
-        <div style={{background:"#fff",borderRadius:20,padding:14,boxShadow:"0 1px 2px rgba(11,27,51,.05),0 18px 36px -16px rgba(18,48,92,.28)",textAlign:"center"}}><div style={{fontSize:10,color:"#4b5b72",textTransform:"uppercase",marginBottom:4}}>Parts</div><div style={{fontSize:20,fontWeight:800,color:"#12305c"}}>{result?.nbParts}</div></div>
-      </div>
-
-      <div style={{background:soldePositif?"#fef2f2":soldeNeutre?"#f9f9f9":"#f0fdf4",borderRadius:14,padding:20,border:`2px solid ${soldePositif?"#fca5a5":"#86efac"}`}}>
-        <div style={{fontSize:11,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.08em",color:soldePositif?"#b91c1c":"#15803d",marginBottom:8}}>{soldePositif?"💳 Reste à payer à la régularisation":"💰 Remboursement estimé"}</div>
-        <div style={{fontFamily: "'Manrope',sans-serif", fontWeight: 800,fontSize:36,color:soldePositif?"#b91c1c":"#15803d"}}>{soldePositif?"+":""}{fmt(Math.abs(result?.soldeAPayerOuRestituer||0))}</div>
-        <div style={{fontSize:12,color:soldePositif?"#dc2626":"#15803d",marginTop:8,display:"flex",flexDirection:"column",gap:3}}>
-          <span>Impôt net : {fmt(result?.impotNet||0)}</span>
-          {(result?.totalCredits||0)>0&&<span>Crédits d&apos;impôt : −{fmt(result?.totalCredits||0)}</span>}
-          <span>PAS prélevé sur l&apos;année : −{fmt(result?.totalPAS||0)}</span>
-        </div>
-        {tauxPASL===0&&tauxPASO===0&&<div style={{marginTop:10,fontSize:11,color:"#4b5b72",fontStyle:"italic"}}>Renseignez vos taux PAS ci-contre pour calculer le solde réel</div>}
-      </div>
-
-      <div style={{background:"#fff",borderRadius:20,padding:16,boxShadow:"0 1px 2px rgba(11,27,51,.05),0 18px 36px -16px rgba(18,48,92,.28)"}}>
-        <div style={{fontSize:12,fontWeight:600,color:"#4b5b72",textTransform:"uppercase",marginBottom:12}}>Décomposition du calcul</div>
-        {[
-          {l:"Impôt brut (barème IR)",v:result?.impotBrut,c:""},
-          {l:"− Réductions d'impôt",v:-(result?.totalReductions||0),c:"#15803d"},
-          {l:"= Impôt net",v:result?.impotNet,c:"",bold:true,sep:true},
-          {l:"− Crédits d'impôt",v:-(result?.totalCredits||0),c:"#15803d"},
-          {l:"− PAS déjà prélevé",v:-(result?.totalPAS||0),c:"#6d28d9",sep:true},
-          {l:soldePositif?"➕ Reste à payer":"💰 Remboursement",v:result?.soldeAPayerOuRestituer,c:soldePositif?"#b91c1c":"#15803d",bold:true},
-        ].map((row,i)=>(
-          <div key={i} style={{display:"flex",justifyContent:"space-between",padding:"7px 0",borderBottom:row.sep?"2px solid #dde4ee":"none",marginBottom:row.sep?4:0,fontSize:13}}>
-            <span style={{color:"#4b5b72",fontWeight:row.bold?600:400}}>{row.l}</span>
-            <span style={{fontWeight:row.bold?700:500,color:row.c||"#12305c"}}>{fmt(row.v||0)}</span>
-          </div>
-        ))}
-      </div>
-
-      <div style={{background:"#fff",borderRadius:20,padding:16,boxShadow:"0 1px 2px rgba(11,27,51,.05),0 18px 36px -16px rgba(18,48,92,.28)"}}>
-        <div style={{fontSize:12,fontWeight:600,color:"#4b5b72",textTransform:"uppercase",marginBottom:12}}>Détail par tranche d&apos;imposition</div>
-        {result?.detail?.map((d,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",padding:"8px 0",borderBottom:i<result.detail.length-1?"1px solid #eef2f8":"none",fontSize:13}}>
-          <span style={{color:"#4b5b72"}}>{d.tranche}</span>
-          <span style={{display:"flex",gap:16}}><span style={{color:"#4b5b72",minWidth:36,textAlign:"right"}}>{d.taux}</span><span style={{fontWeight:600,minWidth:80,textAlign:"right"}}>{fmt(d.montant)}</span></span>
-        </div>)}
-      </div>
-
-      <div style={{padding:"12px 14px",background:"#eef2f8",borderRadius:10,fontSize:11,color:"#4b5b72",lineHeight:1.6}}>
-        ⚠️ Simulation indicative basée sur le barème IR 2026 (revenus 2025). Les plafonds et taux de réduction sont approximatifs. Consultez votre avis d&apos;imposition ou un conseiller fiscal pour une estimation précise.
-      </div>
-    </div>
-    </div>
-  </div>);
-}
-
 export default function BudgetApp(){
   const[user,setUser]=useState(null);const[authChecked,setAuthChecked]=useState(false);const[tab,setTab]=useState("patrimoine");
   useEffect(()=>{try{localStorage.removeItem("budget_user");}catch{}fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{if(d?.user)setUser(d.user);}).catch(()=>{}).finally(()=>setAuthChecked(true));},[]);
@@ -679,7 +460,7 @@ export default function BudgetApp(){
     {tab==="budget_reel"&&<BudgetReelTab finary={finary}/>}
     {tab==="operations"&&<FinaryGate finary={finary}><OperationsTab finary={finary}/></FinaryGate>}
     {tab==="placements"&&<FinaryGate finary={finary}><ComptesTab finary={finary}/></FinaryGate>}
-    {tab==="impots"&&<div className="fade-up"><TaxSimulator/></div>}
+    {tab==="impots"&&<div className="fade-up"><SimulateurIR/></div>}
     {tab==="assistant"&&<div className="fade-up card"><AIAssistant finaryData={finary.data}/></div>}
     {tab==="immobilier"&&<div className="fade-up card"><SimulateurImmobilier pret={(finary.data?.pret||[])[0]}/></div>}
     <div style={{textAlign:"center",padding:"40px 0 0",color:"#8392a8",fontSize:11}}>Budget familial Tchamfong · {new Date().getFullYear()}</div>
@@ -694,7 +475,7 @@ const TAB_META={
   budget_reel:{eyebrow:"Budget",title:"Budget réel"},
   operations:{eyebrow:"Opérations bancaires",title:"Où est parti l'argent"},
   placements:{eyebrow:"Comptes et patrimoine",title:"Ce que possède la famille"},
-  impots:{eyebrow:"Impôts",title:"Simulateur d'impôt sur le revenu",sub:"Barème 2026 sur les revenus 2025. Une estimation, pas un avis d'imposition."},
+  impots:{eyebrow:"Impôts",title:"Simulateur d'impôt sur le revenu",sub:"Revenus 2026 avec le barème du projet de loi de finances pour 2027, revenus 2025 avec la loi votée. Une simulation, pas un avis d'imposition."},
   assistant:{eyebrow:"Assistant IA",title:"Ton analyste financier",sub:"Tes données Finary, les marchés et l'actualité économique, vérifiés sur des sites de référence. Chaque chiffre est daté et sourcé."},
   immobilier:{eyebrow:"Immobilier",title:"Simulateur immobilier",sub:"Capacité d'emprunt, annonces du Val-de-Marne, scénarios et villes."},
 };
