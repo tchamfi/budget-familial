@@ -840,6 +840,44 @@ export function BudgetReelTab({ finary }) {
 
 
 // ─── Contexte pour l'assistant IA ──────────────────────────────────────────
+// Comptes un par un, lignes détenues et courbe du patrimoine, pour l'analyse d'allocation de l'assistant.
+function contexteComptes(d) {
+  const comptes = (d.comptes || []).map(rattacher);
+  const positions = d.positions || [];
+  const nomsLignes = new Set(positions.map((p) => p.compte));
+  const aDesLignes = (c) => nomsLignes.has(c.nom) || [...nomsLignes].some((n) => n.startsWith(`${c.nom} `));
+  const titulaire = (c) => (c.owners.length ? c.owners.map((o) => (o.share < 1 ? `${o.name} ${Math.round(o.share * 100)} %` : o.name)).join(" et ") : "titulaire inconnu");
+  const etat = (c) => (c.etat_synchro && c.etat_synchro !== "ok" && c.etat_synchro !== "manuel" ? `, synchro bancaire en erreur (${c.etat_synchro}${c.synchro_ok ? `, dernière réussie le ${frDate(c.synchro_ok)}` : ""})` : c.etat_synchro === "manuel" ? ", saisi à la main" : "");
+  let s = `\nCOMPTES UN PAR UN (solde complet, titulaire, établissement). Un compte au prénom d'une fille est compté chez elle.\n`;
+  const ordre = ["checking", "saving", "investment", "crypto", "real-estate", "loan", "credit", "startup", "other"];
+  [...comptes]
+    .sort((a, b) => ordre.indexOf(a.type) - ordre.indexOf(b.type) || (b.solde_eur || 0) - (a.solde_eur || 0))
+    .forEach((c) => {
+      s += `- ${TYPE_LABEL[c.type] || c.type} : ${c.nom}${c.etablissement ? ` (${c.etablissement})` : ""}, ${titulaire(c)}, ${eur(c.solde_eur)}${c.rendement != null ? `, rendement annoncé ${num(c.rendement, 2)} %` : ""}${(c.type === "investment" || c.type === "crypto") && !aDesLignes(c) ? ", lignes non transmises par Finary" : ""}${etat(c)}.\n`;
+    });
+  if (positions.length) {
+    s += `\nLIGNES DÉTENUES (Finary ne les transmet que pour les comptes de Lionel). Format : compte, nom, ISIN, type, valeur, plus ou moins-value latente, frais courants annuels.\n`;
+    [...positions]
+      .filter((p) => (p.valeur || 0) >= 1)
+      .sort((a, b) => (b.valeur || 0) - (a.valeur || 0))
+      .forEach((p) => {
+        const cout = p.quantite && p.pru ? p.quantite * p.pru : null;
+        const pv = cout ? p.valeur - cout : null;
+        s += `- ${p.compte} : ${p.nom}${p.isin ? `, ISIN ${p.isin}` : ""}, ${p.type || "type inconnu"}, ${eur(p.valeur)}${pv != null ? `, ${pv >= 0 ? "+" : ""}${eur(pv)} (${pv >= 0 ? "+" : ""}${num((pv / cout) * 100, 1)} %)` : ""}${p.frais != null ? `, frais ${num(p.frais * 100, 2)} %` : ""}.\n`;
+      });
+    const petites = positions.filter((p) => (p.valeur || 0) < 1).length;
+    if (petites) s += `${petites} lignes de moins de 1 € ne sont pas listées.\n`;
+  }
+  const h = [...(d.historique || [])].filter((r) => r.net != null).sort((a, b) => a.date.localeCompare(b.date));
+  if (h.length > 1) {
+    const max = h.reduce((a, b) => (b.net > a.net ? b : a));
+    const min = h.reduce((a, b) => (b.net < a.net ? b : a));
+    const parMois = [...new Map(h.map((r) => [r.date.slice(0, 7), r])).values()];
+    s += `\nPATRIMOINE NET DU FOYER SUR 12 MOIS (courbe Finary) : ${eur(h[0].net)} le ${frDate(h[0].date)}, ${eur(h[h.length - 1].net)} le ${frDate(h[h.length - 1].date)}. Plus haut ${eur(max.net)} le ${frDate(max.date)}, plus bas ${eur(min.net)} le ${frDate(min.date)}. Dernier point de chaque mois : ${parMois.map((r) => `${r.date.slice(0, 7)} ${eur(r.net)}`).join(", ")}. Les sauts brusques viennent souvent d'un compte ajouté ou d'une maison réévaluée dans Finary, pas du marché.\n`;
+  }
+  return s;
+}
+
 export function finaryContext(d) {
   if (!d) return "";
   try {
@@ -852,6 +890,7 @@ export function finaryContext(d) {
     s += `Par personne (patrimoine net) : ${snap.filter((r) => r.personne !== "Foyer").map((r) => `${r.personne} ${eur(r.net)}`).join(", ")}.\n`;
     const lastRep = latestDate(d.repartition || []);
     s += `Répartition des actifs : ${(d.repartition || []).filter((r) => r.date === lastRep).map((r) => `${r.categorie} ${eur(r.montant)}`).join(", ")}.\n`;
+    s += contexteComptes(d);
     (d.objectifs || []).forEach((o) => {
       s += `Objectif « ${o.nom} » : ${eur(o.actuel)} sur ${eur(o.cible)}, statut Finary ${STATUS[o.statut]?.[0] || o.statut}.\n`;
     });

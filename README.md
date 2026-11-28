@@ -16,7 +16,10 @@ Application de suivi budgétaire familial connectée à Airtable et alimentée p
 - Toutes les routes `/api/*` exigent une session valide.
 - Le site ne fait que lire Airtable, côté serveur, via `/api/finary`. Il n'a plus d'accès en écriture depuis le navigateur.
 - L'ancien budget prévisionnel a été archivé en CSV puis retiré d'Airtable (novembre 2026).
-- L'assistant IA peut consulter les données publiques de data.gouv.fr (ventes DVF) via le serveur MCP officiel, en lecture seule. Si ce serveur ne répond pas, l'assistant répond sans lui.
+- L'assistant IA joue l'analyste financier de la famille. Il reçoit toutes les données du site (comptes un par un avec leur état de synchro, lignes détenues avec ISIN et frais, courbe du patrimoine sur 12 mois, budget, opérations, prêt, objectifs) et le profil d'investisseur saisi dans l'onglet (gardé dans le navigateur).
+- Il cherche et lit le web, limité aux sites de référence listés dans `lib/conseiller.js` (INSEE, Banque de France, BCE, Fed, presse économique, fiches de fonds et d'ETF), et cite ses sources sous chaque réponse. Ses consignes (rien d'inventé, chaque chiffre daté et sourcé, méthode d'analyse d'allocation) sont dans le même fichier.
+- Il consulte aussi les données publiques de data.gouv.fr (ventes DVF) via le serveur MCP officiel, en lecture seule. Si ce serveur ou la recherche web refusent la requête, l'assistant répond sans eux et le signale.
+- La réponse arrive en flux (`/api/chat` renvoie une ligne JSON par événement : texte, avancement, source). Une réponse peut durer plusieurs minutes, d'où `maxDuration = 300`, le maximum du plan Vercel Hobby.
 
 ## Onglets Finary
 
@@ -69,6 +72,9 @@ npm run dev
 | `AUTHORIZED_EMAILS` | Adresses autorisées, séparées par des virgules |
 | `SESSION_SECRET` | Chaîne aléatoire d'au moins 32 caractères (`openssl rand -hex 32`) |
 | `ANTHROPIC_API_KEY` | Clé API Anthropic pour l'assistant |
+| `ASSISTANT_MODEL` | Facultative. Modèle de l'assistant (par défaut `claude-opus-5-5`, ou `claude-sonnet-5-5`, deux fois moins cher) |
+| `ASSISTANT_WEB` | Facultative. `off` coupe la recherche et la lecture web |
+| `ASSISTANT_WEB_DOMAINES` | Facultative. `libre` lève la liste des sites de référence |
 | `DATAGOUV_MCP_URL` | Facultative. Serveur MCP de data.gouv.fr utilisé par l'assistant (par défaut `https://mcp.data.gouv.fr/mcp`). Mettre `off` pour le couper |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Facultatives. Ancienne base DVF, utilisée seulement par le mode `stats` de `/api/dvf`, qu'aucun écran n'appelle |
 
