@@ -1523,7 +1523,7 @@ function RechercheRueDVF({ styles }) {
           <span>
             <strong>Ventes DVF {results.periode}</strong> · {results.nb} vente{results.nb > 1 ? 's' : ''} de maisons · {results.source || 'DVF data.gouv.fr'}
             {results.mode === 'historique' && results.nb > (results.transactions?.length || 0) ? ` · liste limitée aux ${results.transactions.length} plus récentes` : ''}
-            {results.tronque ? ' · commune très active : seules les ventes les plus récentes de chaque année sont chargées' : ''}
+            {results.tronque ? ' · au-delà de 1 000 lignes par an, seules les ventes les plus récentes sont chargées' : ''}
             {results.ressources_en_erreur?.length ? ` · fichiers indisponibles : ${results.ressources_en_erreur.join(', ')}` : ''}
             . Les ventes plus anciennes ne sont plus publiées par la DGFiP.
           </span>
