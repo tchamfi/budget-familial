@@ -3,7 +3,8 @@
 // prêt, épargne des filles et tous les comptes.
 import { useMemo, useState } from "react";
 import { filleDans, FILLES } from "../lib/flux";
-import { T, PERS, NOM_PERS, eur0, eur2, signedEur, Card, CardHead, Note, Segmented, PersonChips, Track, Donut, Legend, Tile, Sphere, Tag, Fresh, Gauge, Icon, HeroActions, HeroExtra, useHeroText, ReloadButton, useEtroit } from "./ui";
+import { rattacher, corrigerReleve, noteRattachements } from "../lib/comptes";
+import { T, PERS, NOM_PERS, eur0, eur2, signedEur, Card, CardHead, Note, Segmented, PersonChips, Track, Donut, Legend, Tile, Sphere, Tag, Fresh, Gauge, Icon, HeroActions, HeroExtra, useHeroText, ReloadButton, useEtroit, SECTION_COULEUR } from "./ui";
 
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const MOIS_L = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -18,14 +19,6 @@ const moisAn = (iso) => {
 };
 const joursEntre = (a, b) => Math.floor((dd(b) - dd(a)) / 86400000);
 const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
-const titulaires = (s) => {
-  try {
-    const a = JSON.parse(s || "[]");
-    return Array.isArray(a) ? a.map((o) => ({ name: String(o.name || "").trim(), share: +o.share || 0 })) : [];
-  } catch {
-    return [];
-  }
-};
 const personneCompte = (c) => {
   const n = c.owners.map((o) => o.name);
   if (n.includes("Lionel") && n.includes("Ophélie")) return "Commun";
@@ -43,6 +36,14 @@ const GROUPES = [
   ["startup|other", "Autres"],
 ];
 const TYPE_COURT = { checking: "courants", saving: "livrets", investment: "placements", crypto: "crypto" };
+// Les anneaux par personne : comptes courants, livrets, placements et crypto (sans la maison ni le prêt).
+const SECTIONS = [
+  ["checking", "Comptes courants", "Courants"],
+  ["saving", "Livrets", "Livrets"],
+  ["investment", "Placements", "Placements"],
+  ["crypto", "Crypto", "Crypto"],
+];
+const PERS_ANNEAUX = ["Lionel", "Ophélie", "Commun", ...FILLES];
 const ETAB_COURT = { "Caisse d'Épargne Particuliers": "Caisse d'Épargne" };
 const genreF = (c) => {
   const n = (c.nom || "").toUpperCase();
@@ -157,11 +158,12 @@ export function ComptesTab({ finary }) {
 
   const v = useMemo(() => {
     if (!d) return null;
-    const comptes = (d.comptes || []).map((c) => ({ ...c, owners: titulaires(c.titulaires) })).map((c) => ({ ...c, personne: personneCompte(c), fille: filleDans(c.nom) }));
+    // Un compte au prénom d'une fille est à elle, même si Finary le range chez un parent.
+    const comptes = (d.comptes || []).map(rattacher).map((c) => ({ ...c, personne: personneCompte(c), fille: filleDans(c.nom) }));
     const dates = [...new Set((d.patrimoine || []).map((r) => r.date).filter(Boolean))].sort();
     const last = dates[dates.length - 1];
     const prev = dates[dates.length - 2];
-    const snap = (d.patrimoine || []).filter((r) => r.date === last);
+    const snap = corrigerReleve((d.patrimoine || []).filter((r) => r.date === last), comptes);
     const foyer = snap.find((r) => r.personne === "Foyer") || {};
     const foyerPrev = (d.patrimoine || []).find((r) => r.date === prev && r.personne === "Foyer");
     const histo = (d.historique || []).filter((p) => p.date && p.net != null).sort((a, b) => a.date.localeCompare(b.date));
@@ -182,10 +184,10 @@ export function ComptesTab({ finary }) {
     const maisonC = comptes.find((c) => c.type === "real-estate");
     const pret = (d.pret || [])[0];
     const filles = FILLES.map((f) => {
-      const rows = comptes.filter((c) => c.owners.some((o) => o.name === f) || (c.fille === f && !c.owners.some((o) => FILLES.includes(o.name))));
-      return { f, rows, total: sum(rows, (c) => c.solde_eur), autre: rows.filter((c) => !c.owners.some((o) => o.name === f)) };
+      const rows = comptes.filter((c) => c.owners.some((o) => o.name === f));
+      return { f, rows, total: sum(rows, (c) => c.solde_eur) };
     });
-    return { comptes, last, prev, snap, foyer, foyerPrev, points, histoOk, rep, enErreur, etabs: [...etabs.values()].sort((a, b) => b.total - a.total), maisonC, pret, filles };
+    return { comptes, last, prev, snap, foyer, foyerPrev, points, histoOk, rep, enErreur, etabs: [...etabs.values()].sort((a, b) => b.total - a.total), maisonC, pret, filles, rattaches: noteRattachements(comptes, eur0) };
   }, [d]);
 
   useHeroText({ eyebrow: "Comptes et patrimoine", title: "Ce que possède la famille", sub: v ? `${v.comptes.length} comptes dans ${v.etabs.filter((e) => e.k !== "Saisis à la main").length} établissements${syncIso ? `, relus de Finary le ${new Date(syncIso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).replace(":", " h ")}` : ""}.` : undefined });
@@ -215,7 +217,6 @@ export function ComptesTab({ finary }) {
   const parents = ["Ophélie", "Lionel"].map((p) => v.snap.find((r) => r.personne === p)).filter(Boolean).sort((a, b) => (b.net || 0) - (a.net || 0));
   const maxNet = Math.max(1, ...parents.map((r) => r.net || 0));
   const fillesSnap = FILLES.map((f) => v.snap.find((r) => r.personne === f) || { personne: f, net: 0 });
-  const autresNoms = v.filles.flatMap((f) => f.autre.map((c) => ({ f: f.f, c })));
   const segF = (rows) => {
     const g = (re, types) => sum(rows.filter((c) => (re ? re.test(c.nom.toUpperCase()) : true) && (!types || types.includes(c.type))), (c) => c.solde_eur);
     const livret = g(/LIVRET/, ["saving"]);
@@ -232,12 +233,14 @@ export function ComptesTab({ finary }) {
     ];
   };
   const needle = q.trim().toLowerCase();
-  const filtre = (c) => {
-    if (qui !== "Tous") {
-      if (qui === "Commun" ? c.personne !== "Commun" : !c.owners.some((o) => o.name === qui) && c.fille !== qui) return false;
-    }
-    return !needle || `${c.nom} ${c.etablissement || ""}`.toLowerCase().includes(needle);
-  };
+  const pourQui = (c) => qui === "Tous" || (qui === "Commun" ? c.personne === "Commun" : c.owners.some((o) => o.name === qui));
+  const filtre = (c) => pourQui(c) && (!needle || `${c.nom} ${c.etablissement || ""}`.toLowerCase().includes(needle));
+  // Un anneau par personne (Tous) ou celui de la personne choisie, sur les comptes de la liste.
+  const partsDe = (rows) => SECTIONS.map(([t, label, court]) => ({ key: t, label, court, color: SECTION_COULEUR[t], value: sum(rows.filter((c) => c.type === t), (c) => c.solde_eur) }));
+  const anneaux = (qui === "Tous" ? PERS_ANNEAUX.map((p) => ({ p, rows: v.comptes.filter((c) => c.personne === p) })) : [{ p: qui, rows: v.comptes.filter(pourQui) }])
+    .map((x) => ({ ...x, parts: partsDe(x.rows) }))
+    .map((x) => ({ ...x, total: sum(x.parts, (y) => y.value), joint: qui !== "Tous" && qui !== "Commun" && x.rows.some((c) => c.personne === "Commun" && SECTIONS.some(([t]) => t === c.type)) }))
+    .filter((x) => x.parts.some((y) => Math.abs(y.value) > 0.5));
   const positions = d.positions || [];
 
   return (
@@ -334,11 +337,7 @@ export function ComptesTab({ finary }) {
                 </div>
               ))}
             </div>
-            {autresNoms.length > 0 && (
-              <Note>
-                {autresNoms.map(({ f, c }) => `${c.nom} (${eur0(c.solde_eur)}) est au nom ${/^[AEIOUÉ]/.test(c.owners[0]?.name || "") ? "d'" : "de "}${c.owners.map((o) => o.name).join(" et ")} dans Finary.`).join(" ")} L'épargne des filles est détaillée plus bas.
-              </Note>
-            )}
+            {v.rattaches && <Note>{v.rattaches}</Note>}
           </div>
         </Card>
 
@@ -413,7 +412,7 @@ export function ComptesTab({ finary }) {
           right={<div className="legend-inline" style={{ marginTop: 0 }}>{segF([])
             .map((s) => <span key={s.key}><span aria-hidden="true" className="sw" style={{ background: s.color }} />{s.label}</span>)}</div>} />
         <div className="filles-grid">
-          {v.filles.map(({ f, rows, total, autre }) => {
+          {v.filles.map(({ f, rows, total }) => {
             const parts = segF(rows);
             return (
               <div key={f} className="fille-card lift">
@@ -429,7 +428,6 @@ export function ComptesTab({ finary }) {
                 </div>
                 <span className="hint" style={{ lineHeight: "17px" }}>
                   {rows.sort((a, b) => b.solde_eur - a.solde_eur).map((c) => `${genreF(c)} ${eur0(c.solde_eur)}`).join(" · ") || "Aucun compte"}
-                  {autre.length > 0 && ` · au nom ${/^[AEIOUÉ]/.test(autre[0].owners[0]?.name || "") ? "d'" : "de "}${autre[0].owners[0]?.name} dans Finary`}
                 </span>
               </div>
             );
@@ -449,6 +447,40 @@ export function ComptesTab({ finary }) {
               </label>
             </div>
           } />
+        {anneaux.length > 0 && (
+          <div className={qui === "Tous" ? "sect-grid" : "sect-one"}>
+            {anneaux.map((x) => {
+              const vis = x.parts.filter((y) => Math.abs(y.value) > 0.5);
+              const nom = NOM_PERS[x.p] || x.p;
+              const pct = (y) => (x.total > 0 ? `${Math.round((Math.max(0, y.value) / x.total) * 100)} %` : null);
+              if (qui !== "Tous")
+                return (
+                  <div key={x.p} className="sect-solo">
+                    <Donut parts={vis} size={etroit ? 160 : 190} center={eur0(x.total)} sub={nom} label={`Comptes de ${nom} par type`} />
+                    <div className="sect-solo-leg">
+                      <Legend items={vis.map((y) => ({ color: y.color, label: y.label, value: eur0(y.value), pct: pct(y) }))} />
+                      {x.joint && <span className="hint">Comptes communs compris, pour leur solde complet.</span>}
+                    </div>
+                  </div>
+                );
+              return (
+                <button key={x.p} type="button" className="sect-card" onClick={() => setQui(x.p)} aria-label={`Voir les comptes de ${nom}`}>
+                  <span className="sect-head"><Sphere p={x.p} size={26} label="" /><b>{nom}</b></span>
+                  <Donut parts={vis} size={etroit ? 104 : 124} center={eur0(x.total)} label={`Comptes de ${nom} par type`} />
+                  <span className="sect-leg">
+                    {vis.map((y) => (
+                      <span key={y.key} className="sect-leg-row">
+                        <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 4, background: y.color }} />
+                        <span>{y.court}</span>
+                        <span className="mono">{eur0(y.value)}</span>
+                      </span>
+                    ))}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {GROUPES.map(([types, label]) => {
             const rows = v.comptes.filter((c) => types.split("|").includes(c.type) && filtre(c)).sort((a, b) => Math.abs(b.solde_eur) - Math.abs(a.solde_eur));
@@ -467,13 +499,13 @@ export function ComptesTab({ finary }) {
                   return (
                     <div key={c.cle} className={`acc-row ${etat === "warn" || etat === "old" ? "warn" : ""}`}>
                       <span className="acc-name" title={c.nom}>{c.type === "real-estate" ? `Maison, ${c.nom.split(",")[0]}` : c.nom}{c.rendement ? <span className="hint"> · {String(c.rendement).replace(".", ",")} % par an</span> : null}</span>
-                      <span className="acc-who"><Sphere p={p} size={20} label="" />{c.owners.length > 1 ? c.owners.map((o) => o.name).join(" et ") : c.fille && c.fille !== c.personne ? `${c.fille}, au nom ${/^[AEIOUÉ]/.test(c.personne || "") ? "d'" : "de "}${c.personne}` : c.personne}</span>
+                      <span className="acc-who"><Sphere p={p} size={20} label="" />{c.owners.length > 1 ? c.owners.map((o) => o.name).join(" et ") : c.personne}</span>
                       <span className="acc-etab">{c.etablissement ? ETAB_COURT[c.etablissement] || c.etablissement : c.type === "real-estate" ? "Estimation Finary" : "Saisi à la main"}</span>
                       <span className="acc-fresh"><Fresh etat={etat}>{txt}</Fresh></span>
                       <span className="mono acc-amount">
                         {dette ? eur2(-Math.abs(c.solde_eur)) : c.devise && c.devise !== "EUR" ? `${eur2(c.solde)} ${c.devise}`.replace(" € ", " ") : eur2(c.solde_eur)}
                         {c.devise && c.devise !== "EUR" && <span className="hint" style={{ display: "block", fontWeight: 400 }}>{eur2(c.solde_eur)}</span>}
-                        {share != null && share < 1 && <span className="hint" style={{ display: "block", fontWeight: 400 }}>part de {qui} {eur2(c.solde_eur * share)}</span>}
+                        {share != null && share < 1 && <span className="hint" style={{ display: "block", fontWeight: 400, whiteSpace: "normal", fontFamily: "Manrope, sans-serif" }}>part {/^[AEIOUÉ]/.test(qui) ? "d'" : "de "}{qui} {eur2(c.solde_eur * share)}</span>}
                       </span>
                     </div>
                   );
@@ -485,7 +517,7 @@ export function ComptesTab({ finary }) {
             );
           })}
         </div>
-        <Note>Soldes à 100 % de chaque compte. Le total officiel Finary, part de chacun comprise, est dans l'onglet Patrimoine.</Note>
+        <Note>Soldes à 100 % de chaque compte. Les anneaux ne comptent ni la maison ni le prêt. Le patrimoine de chacun, part de la maison et du prêt comprise, est dans l'onglet Patrimoine.</Note>
       </Card>
 
       {positions.length > 0 && (

@@ -231,6 +231,10 @@ export function Track({ parts, height = 14, max }) {
 }
 
 // ─── Anneau (répartition) ───────────────────────────────────────────────────
+// Couleur de chaque type de compte, la même dans Patrimoine et Comptes (palette vérifiée : écarts
+// suffisants entre voisins, y compris pour le daltonisme, et légende toujours affichée à côté).
+export const SECTION_COULEUR = { investment: "#a54fb3", saving: "#18a06c", checking: "#3a7bd5", crypto: "#e28b1f", "real-estate": "#c4614a" };
+
 export function Donut({ parts, size = 200, center, sub, label }) {
   const C = 2 * Math.PI * 70;
   const total = parts.reduce((s, p) => s + Math.max(0, p.value), 0);
@@ -254,7 +258,11 @@ export function Donut({ parts, size = 200, center, sub, label }) {
             const L = (Math.max(0, p.value) / total) * C;
             const gap = parts.length > 1 && L > 5 ? 3 : 0;
             const dash = Math.max(L - gap, 0.8);
-            const el = <circle key={i} cx="100" cy="100" r="70" stroke={p.color} strokeDasharray={`${dash.toFixed(1)} ${(C - dash).toFixed(1)}`} strokeDashoffset={(-off).toFixed(1)} />;
+            const el = (
+              <circle key={i} cx="100" cy="100" r="70" stroke={p.color} strokeDasharray={`${dash.toFixed(1)} ${(C - dash).toFixed(1)}`} strokeDashoffset={(-off).toFixed(1)}>
+                {p.label && <title>{`${p.label} : ${eur0(p.value)} (${Math.round((Math.max(0, p.value) / total) * 100)} %)`}</title>}
+              </circle>
+            );
             off += L;
             return el;
           })}
