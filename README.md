@@ -42,6 +42,12 @@ Un compte qui porte le prénom d'une fille est à elle, même si Finary le range
 
 `lib/postes.js` donne le nom français de chaque poste et son icône.
 
+### Masquer les montants
+
+Le bouton œil du bandeau masque tous les montants du site (« 214 380 € » devient « ••• € »), sur tous les onglets, réponses de l'assistant et infobulles des graphiques comprises. Les pourcentages, dates et libellés restent lisibles. Les champs de saisie numériques sont floutés tant qu'on ne clique pas dedans, l'axe des montants des graphiques est caché. Le choix est gardé dans le navigateur.
+
+Le masque agit sur le texte affiché (`app/discret.js`), sans toucher aux composants : un nouveau montant affiché en euros est masqué d'office. Un montant affiché sans devise (« 214 k ») échappe au masque, d'où l'axe caché en CSS.
+
 ### Design
 
 Les composants partagés (cartes, pilules, sphères des personnes, jauges, anneaux, bandeau) sont dans `app/ui.js`, les styles globaux dans `GlobalStyles` de `app/BudgetApp.js`. Polices Manrope et JetBrains Mono. Couleurs des personnes : Lionel bleu, Ophélie turquoise, Communs ambre, les filles violet.
