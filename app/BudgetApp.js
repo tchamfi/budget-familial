@@ -5,6 +5,7 @@ import { useFinary, PatrimoineTab, BudgetReelTab, finaryContext } from "./Finary
 import { OperationsTab } from "./OperationsTab";
 import { ComptesTab } from "./ComptesTab";
 import { HeroCtx } from "./ui";
+import { useMontantsMasques, BoutonMontants } from "./discret";
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const fmt = (n) => new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n||0);
@@ -80,6 +81,14 @@ function GlobalStyles(){return(<style dangerouslySetInnerHTML={{__html:`
   .user-pill{display:flex;align-items:center;gap:10px;padding:5px 14px 5px 5px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);}
   .user-pill img,.user-pill .avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;box-shadow:0 4px 10px rgba(0,0,0,.3);}
   .user-pill button{background:none;border:none;color:#fff;font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:0;}
+  .top-actions{display:flex;align-items:center;gap:10px;}
+  .discret-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 16px 0 13px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s,color .15s;}
+  .discret-btn:hover{background:rgba(255,255,255,.18);}
+  .discret-btn[aria-pressed="true"]{background:#fff;color:#12305c;border-color:#fff;}
+  .discret-btn:focus-visible{outline:2px solid #1fb5c9;outline-offset:2px;}
+  /* Mode discret (app/discret.js) : le texte est masqué en JS, les saisies et l'axe des montants en CSS. */
+  html[data-discret] input[type=number]:not(:focus){color:transparent!important;text-shadow:0 0 9px rgba(18,48,92,.6);}
+  html[data-discret] .recharts-yAxis .recharts-cartesian-axis-tick-value{visibility:hidden;}
   .nav-pills{display:flex;gap:4px;padding:6px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);width:fit-content;max-width:100%;overflow-x:auto;scrollbar-width:none;}
   .nav-pills::-webkit-scrollbar{display:none;}
   .nav-pill{padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;color:#dbe6f6;background:transparent;border:none;white-space:nowrap;cursor:pointer;}
@@ -265,6 +274,8 @@ function GlobalStyles(){return(<style dangerouslySetInnerHTML={{__html:`
     .band-inner{padding:16px 16px 0;gap:18px;}
     .brand-name{font-size:17px;}.brand-sub{display:none;}.brand-tile{width:38px;height:38px;border-radius:12px;}
     .user-pill span,.user-pill .uname{display:none;}
+    .discret-txt{display:none;}
+    .discret-btn{width:46px;padding:0;}
     .nav-pill{padding:8px 10px;font-size:12px;}
     .hero-title{font-size:30px;line-height:36px;}
     .hero-sub{font-size:13px;line-height:19px;}
@@ -624,6 +635,7 @@ export default function BudgetApp(){
   const finary=useFinary(!!user);
   const[heroText,setHeroText]=useState(null);const[actionsEl,setActionsEl]=useState(null);const[extraEl,setExtraEl]=useState(null);
   const heroCtx=useMemo(()=>({actions:actionsEl,extra:extraEl,setText:setHeroText}),[actionsEl,extraEl]);
+  const[masques,basculerMasques]=useMontantsMasques();
   const logout=async()=>{try{await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});}catch{}try{window.google?.accounts.id.disableAutoSelect();}catch{}setUser(null);};
   if(!authChecked)return null;
   if(!user)return<LoginPage onLogin={setUser}/>;
@@ -641,10 +653,13 @@ export default function BudgetApp(){
             <div aria-hidden="true" className="brand-tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#12305c" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19V10"/><path d="M10 19V5"/><path d="M16 19v-7"/><path d="M21 19H3"/></svg></div>
             <div><div className="brand-name">Budget familial</div><div className="brand-sub">Famille Tchamfong</div></div>
           </div>
+          <div className="top-actions">
+          <BoutonMontants masques={masques} onClick={basculerMasques}/>
           <div className="user-pill">
             {user.picture?<img src={user.picture} alt="" referrerPolicy="no-referrer"/>:<span className="avatar" aria-hidden="true" style={{display:"inline-flex",alignItems:"center",justifyContent:"center",background:"radial-gradient(circle at 30% 28%, #fff 0%, #cfe0ff 20%, #3462b0 62%, #1b4378 100%)",fontSize:12,fontWeight:800}}>{(user.name||"?").slice(0,2).toUpperCase()}</span>}
             <span className="uname" style={{fontSize:14,fontWeight:700}}>{user.name?.split(" ")[0]}</span>
             <button type="button" onClick={logout}>Déconnexion</button>
+          </div>
           </div>
         </header>
         <nav aria-label="Onglets" className="nav-pills">{tabs.map(([k,l])=><button key={k} type="button" aria-current={tab===k?"page":undefined} className={`nav-pill ${tab===k?"on":""}`} onClick={()=>setTab(k)}>{l}</button>)}</nav>
