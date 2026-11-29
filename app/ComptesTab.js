@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { filleDans, FILLES } from "../lib/flux";
 import { rattacher, corrigerReleve, noteRattachements } from "../lib/comptes";
-import { T, PERS, NOM_PERS, eur0, eur2, signedEur, Card, CardHead, Note, Segmented, PersonChips, Track, Donut, Legend, Tile, Sphere, Tag, Fresh, Gauge, Icon, HeroActions, HeroExtra, useHeroText, ReloadButton, useEtroit, SECTION_COULEUR } from "./ui";
+import { T, PERS, NOM_PERS, eur0, eur2, signedEur, Card, CardHead, Note, Segmented, Track, Donut, Legend, Tile, Sphere, Tag, Fresh, Gauge, Icon, HeroActions, HeroExtra, useHeroText, ReloadButton, useEtroit, SECTION_COULEUR } from "./ui";
 
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const MOIS_L = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -36,14 +36,53 @@ const GROUPES = [
   ["startup|other", "Autres"],
 ];
 const TYPE_COURT = { checking: "courants", saving: "livrets", investment: "placements", crypto: "crypto" };
-// Les anneaux par personne : comptes courants, livrets, placements et crypto (sans la maison ni le prêt).
+// L'anneau des comptes : courants, livrets, placements et crypto (sans la maison ni le prêt).
 const SECTIONS = [
   ["checking", "Comptes courants", "Courants"],
   ["saving", "Livrets", "Livrets"],
   ["investment", "Placements", "Placements"],
   ["crypto", "Crypto", "Crypto"],
 ];
-const PERS_ANNEAUX = ["Lionel", "Ophélie", "Commun", ...FILLES];
+const PERS_CHOIX = ["Lionel", "Ophélie", "Commun", ...FILLES];
+// Raccourcis de sélection : les parents (leurs comptes communs compris) et les trois filles.
+const GROUPES_PERS = [["Parents", ["Lionel", "Ophélie"]], ["Les filles", FILLES]];
+const memes = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+const nomSelection = (sel) => {
+  if (!sel.length) return "Toute la famille";
+  const g = GROUPES_PERS.find(([, l]) => memes(l, sel));
+  if (g) return g[0] === "Parents" ? "Lionel et Ophélie" : "Alizée, Noémie et Camille";
+  const n = sel.map((p) => NOM_PERS[p] || p);
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} et ${n[n.length - 1]}` : n[0];
+};
+
+// Choix de plusieurs personnes : « Tous », les raccourcis, puis chaque personne (touche pour ajouter ou retirer).
+function ChoixPersonnes({ sel, onChange }) {
+  const basculer = (p) => onChange(sel.includes(p) ? sel.filter((x) => x !== p) : PERS_CHOIX.filter((x) => x === p || sel.includes(x)));
+  return (
+    <div role="group" aria-label="Personnes" className="pchips pchips-multi">
+      <button type="button" aria-pressed={!sel.length} className={!sel.length ? "on" : ""} onClick={() => onChange([])}>
+        <span aria-hidden="true" className="pchip-all">∗</span>Tous
+      </button>
+      {GROUPES_PERS.map(([nom, l]) => {
+        const on = memes(l, sel);
+        return (
+          <button key={nom} type="button" aria-pressed={on} className={`pchip-grp ${on ? "on" : ""}`} onClick={() => onChange(on ? [] : l)}>
+            <span aria-hidden="true" className="pchip-duo">{l.slice(0, 3).map((p) => <Sphere key={p} p={p} size={18} label="" shadow={false} />)}</span>
+            {nom}
+          </button>
+        );
+      })}
+      <span aria-hidden="true" className="pchip-sep" />
+      {PERS_CHOIX.map((p) => (
+        <button key={p} type="button" aria-pressed={sel.includes(p)} className={sel.includes(p) ? "on" : ""} onClick={() => basculer(p)}>
+          <Sphere p={p} size={26} />
+          {NOM_PERS[p] || p}
+          {sel.includes(p) && sel.length > 1 && <span aria-hidden="true" className="pchip-x">×</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
 const ETAB_COURT = { "Caisse d'Épargne Particuliers": "Caisse d'Épargne" };
 const genreF = (c) => {
   const n = (c.nom || "").toUpperCase();
@@ -149,7 +188,7 @@ export function ComptesTab({ finary }) {
   const d = finary.data;
   const [periode, setPeriode] = useState("1y");
   const [maison, setMaison] = useState(false);
-  const [qui, setQui] = useState("Tous");
+  const [sel, setSel] = useState([]);
   const [q, setQ] = useState("");
   const [ouverts, setOuverts] = useState(() => new Set());
   const [lignes, setLignes] = useState(false);
@@ -233,14 +272,17 @@ export function ComptesTab({ finary }) {
     ];
   };
   const needle = q.trim().toLowerCase();
-  const pourQui = (c) => qui === "Tous" || (qui === "Commun" ? c.personne === "Commun" : c.owners.some((o) => o.name === qui));
+  const pourUn = (c, p) => (p === "Commun" ? c.personne === "Commun" : c.owners.some((o) => o.name === p));
+  const pourQui = (c) => !sel.length || sel.some((p) => pourUn(c, p));
+  const seul = sel.length === 1 && sel[0] !== "Commun" ? sel[0] : null;
   const filtre = (c) => pourQui(c) && (!needle || `${c.nom} ${c.etablissement || ""}`.toLowerCase().includes(needle));
-  // Un anneau par personne (Tous) ou celui de la personne choisie, sur les comptes de la liste.
-  const partsDe = (rows) => SECTIONS.map(([t, label, court]) => ({ key: t, label, court, color: SECTION_COULEUR[t], value: sum(rows.filter((c) => c.type === t), (c) => c.solde_eur) }));
-  const anneaux = (qui === "Tous" ? PERS_ANNEAUX.map((p) => ({ p, rows: v.comptes.filter((c) => c.personne === p) })) : [{ p: qui, rows: v.comptes.filter(pourQui) }])
-    .map((x) => ({ ...x, parts: partsDe(x.rows) }))
-    .map((x) => ({ ...x, total: sum(x.parts, (y) => y.value), joint: qui !== "Tous" && qui !== "Commun" && x.rows.some((c) => c.personne === "Commun" && SECTIONS.some(([t]) => t === c.type)) }))
-    .filter((x) => x.parts.some((y) => Math.abs(y.value) > 0.5));
+  // Un seul anneau : toute la famille, ou les personnes choisies. Un compte n'y compte qu'une fois.
+  const choisis = v.comptes.filter(pourQui);
+  const parts = SECTIONS.map(([t, label]) => ({ key: t, label, color: SECTION_COULEUR[t], value: sum(choisis.filter((c) => c.type === t), (c) => c.solde_eur) })).filter((y) => Math.abs(y.value) > 0.5);
+  const totalAnneau = sum(parts, (y) => y.value);
+  const joint = sel.length > 0 && !sel.includes("Commun") && choisis.some((c) => c.personne === "Commun" && SECTIONS.some(([t]) => t === c.type));
+  const pctA = (y) => (totalAnneau > 0 ? `${Math.round((Math.max(0, y.value) / totalAnneau) * 100)} %` : null);
+  const nomSel = nomSelection(sel);
   const positions = d.positions || [];
 
   return (
@@ -289,7 +331,7 @@ export function ComptesTab({ finary }) {
         </article>
         {v.enErreur.length ? (
           <article role="status" className="card lift kpi kpi-warn">
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <div className="kpi-top">
               <Tile icon="warn" tone="orange" />
               <span className="badge badge-white">{v.enErreur.length} compte{v.enErreur.length > 1 ? "s" : ""} figé{v.enErreur.length > 1 ? "s" : ""}</span>
             </div>
@@ -436,50 +478,27 @@ export function ComptesTab({ finary }) {
       </Card>
 
       <Card>
-        <CardHead title="Tous les comptes" sub="Solde complet de chaque compte, avec sa dernière mise à jour."
+        <CardHead title="Tous les comptes" sub="Solde complet de chaque compte, avec sa dernière mise à jour. Touche un ou plusieurs noms pour filtrer."
           right={
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-              <div className="seg-scroll"><PersonChips dark={false} options={["Tous", "Lionel", "Ophélie", "Commun", ...FILLES]} value={qui} onChange={setQui} /></div>
-              <label className="pill-field pill-field-light">
-                <Icon name="search" size={16} color={T.muted} stroke={2.2} />
-                <span className="sr-only">Chercher un compte</span>
-                <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un compte" />
-              </label>
-            </div>
+            <label className="pill-field pill-field-light">
+              <Icon name="search" size={16} color={T.muted} stroke={2.2} />
+              <span className="sr-only">Chercher un compte</span>
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un compte" />
+            </label>
           } />
-        {anneaux.length > 0 && (
-          <div className={qui === "Tous" ? "sect-grid" : "sect-one"}>
-            {anneaux.map((x) => {
-              const vis = x.parts.filter((y) => Math.abs(y.value) > 0.5);
-              const nom = NOM_PERS[x.p] || x.p;
-              const pct = (y) => (x.total > 0 ? `${Math.round((Math.max(0, y.value) / x.total) * 100)} %` : null);
-              if (qui !== "Tous")
-                return (
-                  <div key={x.p} className="sect-solo">
-                    <Donut parts={vis} size={etroit ? 160 : 190} center={eur0(x.total)} sub={nom} label={`Comptes de ${nom} par type`} />
-                    <div className="sect-solo-leg">
-                      <Legend items={vis.map((y) => ({ color: y.color, label: y.label, value: eur0(y.value), pct: pct(y) }))} />
-                      {x.joint && <span className="hint">Comptes communs compris, pour leur solde complet.</span>}
-                    </div>
-                  </div>
-                );
-              return (
-                <button key={x.p} type="button" className="sect-card" onClick={() => setQui(x.p)} aria-label={`Voir les comptes de ${nom}`}>
-                  <span className="sect-head"><Sphere p={x.p} size={26} label="" /><b>{nom}</b></span>
-                  <Donut parts={vis} size={etroit ? 104 : 124} center={eur0(x.total)} label={`Comptes de ${nom} par type`} />
-                  <span className="sect-leg">
-                    {vis.map((y) => (
-                      <span key={y.key} className="sect-leg-row">
-                        <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 4, background: y.color }} />
-                        <span>{y.court}</span>
-                        <span className="mono">{eur0(y.value)}</span>
-                      </span>
-                    ))}
-                  </span>
-                </button>
-              );
-            })}
+        <ChoixPersonnes sel={sel} onChange={setSel} />
+        {parts.length > 0 ? (
+          <div className="sect-solo">
+            <Donut parts={parts} size={etroit ? 168 : 200} center={eur0(totalAnneau)} sub={sel.length ? `${choisis.filter((c) => SECTIONS.some(([t]) => t === c.type)).length} comptes` : "toute la famille"}
+              label={`Comptes de ${nomSel} par type : ${parts.map((y) => `${y.label} ${eur0(y.value)}`).join(", ")}.`} />
+            <div className="sect-solo-leg">
+              <span style={{ fontSize: 15, fontWeight: 800 }}>{nomSel}</span>
+              <Legend items={parts.map((y) => ({ color: y.color, label: y.label, value: eur0(y.value), pct: pctA(y) }))} />
+              {joint && <span className="hint">Comptes communs compris, pour leur solde complet.</span>}
+            </div>
           </div>
+        ) : (
+          <p className="card-sub">Aucun compte courant, livret, placement ni crypto pour cette sélection.</p>
         )}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {GROUPES.map(([types, label]) => {
@@ -495,7 +514,7 @@ export function ComptesTab({ finary }) {
                   const [etat, txt] = fraicheur(c, syncIso);
                   const dette = c.type === "loan" || c.type === "credit";
                   const p = c.fille || c.personne;
-                  const share = qui !== "Tous" && qui !== "Commun" ? c.owners.find((o) => o.name === qui)?.share : null;
+                  const share = seul ? c.owners.find((o) => o.name === seul)?.share : null;
                   return (
                     <div key={c.cle} className={`acc-row ${etat === "warn" || etat === "old" ? "warn" : ""}`}>
                       <span className="acc-name" title={c.nom}>{c.type === "real-estate" ? `Maison, ${c.nom.split(",")[0]}` : c.nom}{c.rendement ? <span className="hint"> · {String(c.rendement).replace(".", ",")} % par an</span> : null}</span>
@@ -505,7 +524,7 @@ export function ComptesTab({ finary }) {
                       <span className="mono acc-amount">
                         {dette ? eur2(-Math.abs(c.solde_eur)) : c.devise && c.devise !== "EUR" ? `${eur2(c.solde)} ${c.devise}`.replace(" € ", " ") : eur2(c.solde_eur)}
                         {c.devise && c.devise !== "EUR" && <span className="hint" style={{ display: "block", fontWeight: 400 }}>{eur2(c.solde_eur)}</span>}
-                        {share != null && share < 1 && <span className="hint" style={{ display: "block", fontWeight: 400, whiteSpace: "normal", fontFamily: "Manrope, sans-serif" }}>part {/^[AEIOUÉ]/.test(qui) ? "d'" : "de "}{qui} {eur2(c.solde_eur * share)}</span>}
+                        {share != null && share < 1 && <span className="hint" style={{ display: "block", fontWeight: 400, whiteSpace: "normal", fontFamily: "Manrope, sans-serif" }}>part {/^[AEIOUÉ]/.test(seul) ? "d'" : "de "}{seul} {eur2(c.solde_eur * share)}</span>}
                       </span>
                     </div>
                   );
@@ -517,7 +536,7 @@ export function ComptesTab({ finary }) {
             );
           })}
         </div>
-        <Note>Soldes à 100 % de chaque compte. Les anneaux ne comptent ni la maison ni le prêt. Le patrimoine de chacun, part de la maison et du prêt comprise, est dans l'onglet Patrimoine.</Note>
+        <Note>Soldes à 100 % de chaque compte. L'anneau ne compte ni la maison ni le prêt. Touche plusieurs noms pour les additionner : un compte commun n'y compte qu'une fois. Le patrimoine de chacun, part de la maison et du prêt comprise, est dans l'onglet Patrimoine.</Note>
       </Card>
 
       {positions.length > 0 && (

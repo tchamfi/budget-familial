@@ -134,6 +134,8 @@ const TUILES = {
   orange: ["#e1a24e", "#b0660f", "rgba(176,102,15,.6)"],
   grey: ["#a5b4c8", "#6f8099", "rgba(75,91,114,.6)"],
   periwinkle: ["#6f93d8", "#2a5394", "rgba(42,83,148,.6)"],
+  green: ["#4cc493", "#0f7a51", "rgba(15,122,81,.55)"],
+  violet: ["#a982cc", "#5c3580", "rgba(92,53,128,.55)"],
 };
 export function Tile({ icon, tone = "navy", size = 46, radius = 16 }) {
   const [a, b, s] = TUILES[tone] || TUILES.navy;
