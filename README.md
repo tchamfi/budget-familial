@@ -25,8 +25,8 @@ Application de suivi budgétaire familial connectée à Airtable et alimentée p
 
 - **Patrimoine** : patrimoine net, répartition, évolution (un relevé par semaine), patrimoine de chacun avec ou sans la maison, objectifs Finary, prêt.
 - **Budget réel** : la semaine écoulée (dimanche au samedi) comparée à la semaine d'avant et à la moyenne des 12 dernières semaines, les commerçants suivis, les plafonds Finary du mois, puis revenus et dépenses réels par mois et par catégorie.
-- **Opérations** : les 4 dernières semaines (dimanche au samedi), semaine par semaine ou ensemble. Filtres par personne, par compte et par libellé. Quotidien, charges, mis de côté et entrées en cartes, puis qui dépense, les postes (catégorie et sous-catégorie Finary), les mouvements entre comptes (qui verse à qui, une ligne par fille) et toutes les opérations.
-- **Comptes** : patrimoine net et sa courbe sur 3, 6 ou 12 mois, actifs, dettes, épargne, comptes dont la synchro bancaire est en erreur, patrimoine par personne, répartition, établissements, prêt, épargne des filles, puis tous les comptes avec leur dernière mise à jour. Au-dessus de la liste, un anneau par personne répartit ses comptes en courants, livrets, placements et crypto (un seul anneau quand une personne est choisie).
+- **Opérations** : une semaine (dimanche au samedi), un mois, 6 ou 12 mois, avec des flèches pour passer d'une semaine ou d'un mois à l'autre. Filtres par personne et par compte. Entrées (dont salaires), quotidien, charges et mis de côté en cartes avec leur courbe, une courbe d'évolution par semaine ou par mois (sorties empilées, entrées en ligne), qui dépense (toucher un nom ouvre ses opérations), les postes en anneau, les mouvements entre comptes, le bilan par étiquette, puis toutes les opérations, filtrées par étiquette, par sous-étiquette et par libellé ou montant.
+- **Comptes** : patrimoine net et sa courbe sur 3, 6 ou 12 mois, actifs, dettes, épargne, comptes dont la synchro bancaire est en erreur, patrimoine par personne, répartition, établissements, prêt, épargne des filles, puis tous les comptes avec leur dernière mise à jour. Au-dessus de la liste, un seul anneau répartit les comptes en courants, livrets, placements et crypto : toute la famille par défaut, ou les personnes choisies. On peut en choisir plusieurs (touche pour ajouter ou retirer), avec deux raccourcis : Parents (Lionel et Ophélie, comptes communs compris) et Les filles. Un compte commun n'y compte qu'une fois.
 
 Un compte qui porte le prénom d'une fille est à elle, même si Finary le range chez un parent (`lib/comptes.js`). Le site le range chez elle dans Comptes et dans Patrimoine, et déplace son solde du patrimoine du parent vers celui de la fille. Le total du foyer ne change pas. Une note le signale tant que Finary n'est pas corrigé.
 
@@ -41,6 +41,17 @@ Un compte qui porte le prénom d'une fille est à elle, même si Finary le range
 - Deux lignes identiques sur un même livret (doublon Finary) ne comptent qu'une fois. Le site le signale sous la liste des opérations.
 
 `lib/postes.js` donne le nom français de chaque poste et son icône.
+
+### Étiquettes et bilan
+
+`lib/tags.js` donne à chaque opération une étiquette et une famille :
+
+- **Salaire** : les virements reçus de RENNER ENERGIES FRANCE (Ophélie) et de PORTAD (Lionel). Finary les range dans « Revenus » sans sous-catégorie, le site les étiquette lui-même. Pour un autre employeur, ajoute son libellé dans `SALAIRES`.
+- **Autres entrées** : CAF, remboursements, virements reçus de l'extérieur.
+- **Quotidien** et **Charges** : comme dans Budget réel. Une charge garde son poste (Électricité, Prêt, Abonnements et contrats...) avec la mention « charge ». Le filtre « Charges » les prend toutes, la sous-étiquette choisit un poste.
+- **Mis de côté** et **Entre vos comptes** : voir plus haut.
+
+Le bilan croise ces familles avec quatre périodes : la dernière semaine, le dernier mois complet, les 6 et les 12 derniers mois complets, avec la moyenne par mois. Toucher un montant ouvre la liste filtrée sur cette période et cette étiquette. Une famille se déplie en postes (ou en salaire par personne). Quand les opérations recopiées ne couvrent pas toute la période, la colonne l'indique (« depuis le 25 oct. »).
 
 ### Simulateur IR
 
@@ -61,15 +72,17 @@ Le masque agit sur le texte affiché (`app/discret.js`), sans toucher aux compos
 
 ### Design
 
-Les composants partagés (cartes, pilules, sphères des personnes, jauges, anneaux, bandeau) sont dans `app/ui.js`, les styles globaux dans `GlobalStyles` de `app/BudgetApp.js`. Polices Manrope et JetBrains Mono. Couleurs des personnes : Lionel bleu, Ophélie turquoise, Communs ambre, les filles violet.
+Les composants partagés (cartes, pilules, sphères des personnes, jauges, anneaux, bandeau) sont dans `app/ui.js`, les styles globaux dans `GlobalStyles` de `app/BudgetApp.js`. Polices Manrope et JetBrains Mono. Couleurs des personnes : Lionel bleu, Ophélie turquoise, Communs ambre, les filles violet. Couleurs des familles d'opérations : quotidien bleu, charges ambre, mis de côté violet, entrées vert (palette vérifiée pour le daltonisme).
 
-Le site relit Airtable une fois par semaine, à la première visite après le dimanche 7 h (heure de Paris), puis garde le résultat dans le cache de données de Next, commun à toutes les instances Vercel. Le bouton « Recharger » vide ce cache. Il ne lit que les 6 derniers mois de `Finary_Semaine` et les 5 dernières semaines de `Finary_Marchands` et de `Finary_Transactions`. L'historique complet reste dans Airtable. `Finary_Historique` est facultative : sans elle, la courbe de l'onglet Comptes part des relevés de `Finary_Patrimoine`.
+Téléphone : tous les onglets sont vérifiés à 390, 360 et 320 px de large, sans défilement horizontal ni texte qui sort de sa carte. Sous 768 px, les grilles passent sur une ou deux colonnes, le bouton de déconnexion devient une icône et les montants des cartes s'adaptent à la largeur. Sous 400 px, les formulaires du simulateur immobilier passent sur une colonne.
+
+Le site relit Airtable une fois par semaine, à la première visite après le dimanche 7 h (heure de Paris), puis garde le résultat dans le cache de données de Next, commun à toutes les instances Vercel. Le bouton « Recharger » vide ce cache. Il ne lit que les 6 derniers mois de `Finary_Semaine`, les 5 dernières semaines de `Finary_Marchands` et les 370 derniers jours de `Finary_Transactions`. L'historique complet reste dans Airtable. `Finary_Historique` est facultative : sans elle, la courbe de l'onglet Comptes part des relevés de `Finary_Patrimoine`.
 
 Les tables `Finary_*` de la base Airtable sont mises à jour chaque dimanche à 6 h par une tâche planifiée Claude. Ne pas les modifier à la main, sauf `Finary_Marchands_Suivis` : c'est la liste des commerçants suivis (nom affiché, texte recherché dans le libellé des opérations, groupe, case « actif »). Elle est prise en compte au passage suivant.
 
 `Finary_Comptes` reçoit aussi l'état de synchro bancaire de chaque compte (`etat_synchro` : `ok`, `manuel` ou la raison de l'erreur, et `synchro_ok` : la dernière synchro réussie). `Finary_Historique` garde la courbe du patrimoine net du foyer sur 12 mois, un point tous les 10 à 15 jours.
 
-`Finary_Transactions` reçoit les opérations une à une : la synchro relit les 4 dernières semaines chaque dimanche et garde 12 mois. Le classement vient de Finary. Pour le changer, crée une règle dans Finary (avec Claude ou dans l'app) : elle reclasse le passé, et le site l'affiche après la synchro suivante. La synchro ne fait que lire Finary.
+`Finary_Transactions` reçoit les opérations une à une : la synchro relit les 4 dernières semaines chaque dimanche et garde 12 mois. Sans reprise de l'historique, les colonnes 6 et 12 mois du bilan se remplissent au fil des semaines. Le classement vient de Finary. Pour le changer, crée une règle dans Finary (avec Claude ou dans l'app) : elle reclasse le passé, et le site l'affiche après la synchro suivante. La synchro ne fait que lire Finary.
 
 ### Immobilier (DVF)
 

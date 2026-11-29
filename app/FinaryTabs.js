@@ -5,6 +5,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { analyser, mouvements, totaux, libelleNoeud, HORS_QUOTIDIEN, FILLES } from "../lib/flux";
 import { posteLabel } from "../lib/postes";
+import { famille, salaireDe, etendue, serie, nomMois } from "../lib/tags";
 import { HeroActions, useHeroText, ReloadButton, SECTION_COULEUR } from "./ui";
 import { rattacher, corrigerReleve, noteRattachements } from "../lib/comptes";
 import {
@@ -88,10 +89,10 @@ function synthese(data, key) {
 // ─── Briques d'interface ────────────────────────────────────────────────────
 function Kpi({ label, value, sub, color = C.ink, i = 0 }) {
   return (
-    <div className={`lift fade-up stagger-${Math.min(i + 1, 4)}`} style={{ ...CS, borderRadius: 28, padding: 22 }}>
+    <div className={`kpi lift fade-up stagger-${Math.min(i + 1, 4)}`} style={{ background: CS.background, boxShadow: CS.boxShadow, minWidth: 0 }}>
       <span aria-hidden="true" style={{ display: "block", width: 34, height: 6, borderRadius: 999, background: color, marginBottom: 12 }} />
       <div style={LBL}>{label}</div>
-      <div style={{ fontFamily: "'Manrope',sans-serif", fontWeight: 800, fontSize: 30, color: color === C.ink ? "#12305c" : color, marginTop: 8, lineHeight: 1.15, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>{value}</div>
+      <div className="kpi-num" style={{ fontFamily: "'Manrope',sans-serif", fontWeight: 800, fontSize: 30, color: color === C.ink ? "#12305c" : color, marginTop: 8, lineHeight: 1.15, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>{value}</div>
       {sub && <div style={{ fontSize: 12, color: C.muted, marginTop: 6, lineHeight: 1.5 }}>{sub}</div>}
     </div>
   );
@@ -942,7 +943,7 @@ export function finaryContext(d) {
         const rows = A.rows.filter((t) => t.semaine === wk);
         const t = totaux(rows);
         s += `Semaine du ${dayLong(wk)} au ${dayLong(addDays(wk, 6))} : quotidien ${eur(t.quotidien)}, charges et autres sorties ${eur(t.charges)}, mis de côté ${eur(t.epargne)}, entrées ${eur(t.entrees)}.\n`;
-        s += rows.filter((x) => x.nature !== "interne" && x.nature !== "epargne").sort((x, y) => x.date.localeCompare(y.date)).map((x) => `${x.date.slice(8, 10)}/${x.date.slice(5, 7)} ${x.libelle} ${money(x.montant)} [${posteLabel(x)}${x.nature === "charges" ? ", hors quotidien" : ""}] (${x.compte}, ${x.personne || "titulaire inconnu"})`).join(" | ") + "\n";
+        s += rows.filter((x) => x.nature !== "interne" && x.nature !== "epargne").sort((x, y) => x.date.localeCompare(y.date)).map((x) => `${x.date.slice(8, 10)}/${x.date.slice(5, 7)} ${x.libelle} ${money(x.montant)} [${famille(x) === "salaire" ? `Salaire de ${salaireDe(x).personne}` : posteLabel(x)}${x.nature === "charges" ? ", charge" : ""}] (${x.compte}, ${x.personne || "titulaire inconnu"})`).join(" | ") + "\n";
       });
       const mv = mouvements(A.rows.filter((t) => weeks.includes(t.semaine)));
       const agg = new Map();
@@ -950,8 +951,15 @@ export function finaryContext(d) {
       if (agg.size) s += `Virements entre les comptes de la famille sur ces 4 semaines (qui verse à qui) : ${[...agg.entries()].sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${eur(v)}`).join(", ")}.\n`;
       const filles = FILLES.map((f) => [f, sum(mv.filter((m) => m.vers === f), (m) => m.montant)]).filter(([, v]) => v > 0);
       if (filles.length) s += `Versé à chaque fille sur ces 4 semaines : ${filles.map(([f, v]) => `${f} ${eur(v)}`).join(", ")}.\n`;
+      // Bilan mois par mois, sur toutes les opérations recopiées (12 mois au plus).
+      const e = etendue(A.rows);
+      const mois = serie(A.rows, e, "mois");
+      if (mois.length) {
+        s += `BILAN PAR MOIS ET PAR ÉTIQUETTE (opérations recopiées depuis le ${dayLong(e.debut)} ; salaires = virements de RENNER ENERGIES FRANCE pour Ophélie et de PORTAD pour Lionel ; charges = prêt, impôts, factures, abonnements, frais ; mis de côté = vers les livrets, placements et l'épargne des filles, net des retraits) : `;
+        s += mois.map((m) => `${nomMois(m.cle)} ${m.cle.slice(0, 4)}${m.enCours ? " (en cours)" : ""}${m.partiel ? " (partiel)" : ""} : salaires ${eur(m.salaire)}, autres entrées ${eur(m.revenu)}, quotidien ${eur(m.quotidien)}, charges ${eur(m.charges)}, mis de côté ${eur(m.epargne)}`).join(" | ") + ".\n";
+      }
     }
-    s += `Limites : ${weeks.length ? "le détail des opérations ne couvre que les 4 dernières semaines, et la sous-catégorie n'existe que pour les commerçants couverts par une règle Finary" : "Finary ne donne ni le libellé des opérations ni les sous-catégories"}. Les mois avant juin 2026 semblent incomplets, donc les moyennes sur 12 mois sont un peu basses. Le taux d'épargne affiché par Finary compte les placements comme des dépenses : ne le cite pas comme le taux d'épargne réel.\n`;
+    s += `Limites : ${weeks.length ? "le détail des opérations une à une ne couvre ici que les 4 dernières semaines (le bilan par mois couvre toutes les opérations recopiées), et la sous-catégorie n'existe que pour les commerçants couverts par une règle Finary" : "Finary ne donne ni le libellé des opérations ni les sous-catégories"}. Les mois avant juin 2026 semblent incomplets, donc les moyennes sur 12 mois sont un peu basses. Le taux d'épargne affiché par Finary compte les placements comme des dépenses : ne le cite pas comme le taux d'épargne réel.\n`;
     return s;
   } catch {
     return "";

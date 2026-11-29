@@ -44,7 +44,7 @@ function Choix({ label, options, valeur, onChange }) {
       <div role="group" aria-label={label} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {options.map(([v, l]) => (
           <button key={String(v)} type="button" className="btn-press" aria-pressed={valeur === v} onClick={() => onChange(v)}
-            style={{ minWidth: 42, height: 42, padding: "0 12px", border: valeur === v ? "2px solid #12305c" : "1px solid #d5dde8", borderRadius: 10, cursor: "pointer", fontSize: 14, fontWeight: valeur === v ? 700 : 500, background: valeur === v ? "rgba(18,48,92,0.05)" : "#fff", color: valeur === v ? "#12305c" : "#4b5b72", flex: typeof v === "boolean" ? 1 : "none" }}>{l}</button>
+            style={{ minWidth: 42, minHeight: 42, maxWidth: "100%", padding: "8px 12px", lineHeight: 1.25, border: valeur === v ? "2px solid #12305c" : "1px solid #d5dde8", borderRadius: 10, cursor: "pointer", fontSize: 14, fontWeight: valeur === v ? 700 : 500, background: valeur === v ? "rgba(18,48,92,0.05)" : "#fff", color: valeur === v ? "#12305c" : "#4b5b72", flex: typeof v === "boolean" ? 1 : "none" }}>{l}</button>
         ))}
       </div>
     </div>

@@ -216,6 +216,66 @@ function GlobalStyles(){return(<style dangerouslySetInnerHTML={{__html:`
   .fresh-ok{background:#e3eaf5;color:#12305c;}.fresh-warn,.fresh-old{background:#fdecd6;color:#8a4d00;}.fresh-manual{background:#eef1f5;color:#4b5b72;}
   .only-mobile{display:none;}
 
+  /* Opérations : période, courbes, bilan par étiquette, liste filtrée */
+  .periode-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:0;max-width:100%;}
+  .stepper{display:inline-flex;align-items:center;gap:4px;padding:4px;border-radius:999px;background:rgba(4,16,36,.35);box-shadow:inset 0 2px 6px rgba(0,0,0,.35);color:#fff;max-width:100%;}
+  .stepper button{flex:none;width:34px;height:34px;border-radius:50%;border:none;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:20px;line-height:1;font-weight:700;cursor:pointer;}
+  .stepper button:disabled{opacity:.3;cursor:default;}
+  .stepper span{min-width:130px;padding:0 8px;text-align:center;font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hero-compte{margin-left:auto;max-width:100%;min-width:0;}
+  .hero-compte select{max-width:260px;min-width:0;text-overflow:ellipsis;}
+  .kpi-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;}
+  .spark{display:block;width:100%;height:34px;overflow:visible;}
+  .sw-line{display:inline-block;width:16px;height:0;border-top:3px solid;border-radius:2px;}
+  .evo{display:flex;flex-direction:column;gap:12px;min-width:0;}
+  .evo-detail{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:12px 16px;border-radius:18px;background:#f3f6fb;font-size:13px;}
+  .evo-detail b{margin-right:6px;}
+  .evo-detail span{display:inline-flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap;}
+  .evo-detail i{width:10px;height:10px;border-radius:3px;display:inline-block;}
+  .evo-detail .mono{font-weight:600;}
+  .person-btn{width:100%;border:none;text-align:left;font:inherit;color:inherit;cursor:pointer;grid-template-columns:52px minmax(0,1fr) 28px;transition:transform .15s,box-shadow .15s;}
+  .person-btn:hover{transform:translateY(-2px);box-shadow:0 12px 22px -14px rgba(18,48,92,.45);}
+  .person-btn:focus-visible{outline:3px solid #1fb5c9;outline-offset:2px;}
+  .person-go{width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(18,48,92,.18);display:inline-flex;align-items:center;justify-content:center;}
+  .link-btn{background:none;border:none;padding:0;color:#2a5394;font:inherit;font-size:12px;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer;}
+  .poste-donut{display:flex;flex-wrap:wrap;gap:24px;align-items:center;}
+  .tag-teal{background:#dcf3e8;color:#0f5f40;}
+  .bilan{display:flex;flex-direction:column;gap:8px;}
+  .bilan-head,.bilan-row{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(4,minmax(0,1fr));gap:8px;align-items:stretch;}
+  .bilan-head span{padding:0 12px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#4b5b72;display:flex;flex-direction:column;gap:2px;justify-content:flex-end;text-align:right;}
+  .bilan-head span:first-child{text-align:left;}
+  .bilan-head small{font-size:11px;font-weight:600;letter-spacing:0;text-transform:none;}
+  .bilan-group{display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:22px;background:#f3f6fb;}
+  .bilan-name{display:flex;align-items:center;gap:10px;padding:8px 10px;border:none;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;min-width:0;}
+  .bilan-name b{display:block;font-size:14px;}
+  .bilan-name small{display:block;font-size:12px;line-height:16px;color:#4b5b72;}
+  .bilan-dot{flex:none;width:12px;height:12px;border-radius:4px;}
+  .chev{margin-left:auto;flex:none;font-size:20px;line-height:1;color:#4b5b72;transition:transform .15s;}
+  .chev.on{transform:rotate(90deg);}
+  .bilan-cell{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:2px;padding:10px 12px;border:none;border-radius:16px;background:#fff;font:inherit;color:#0b1b33;cursor:pointer;box-shadow:0 1px 2px rgba(11,27,51,.06);min-width:0;text-align:right;transition:transform .15s,box-shadow .15s;}
+  .bilan-cell .mono{font-size:15px;font-weight:600;}
+  .bilan-cell small{font-size:11px;line-height:14px;color:#4b5b72;font-weight:600;}
+  .bilan-cell:hover:not(:disabled){box-shadow:0 8px 16px -10px rgba(18,48,92,.5);transform:translateY(-1px);}
+  .bilan-cell:disabled{cursor:default;opacity:.55;}
+  .bilan-col{display:none;}
+  .bilan-sub .bilan-name{cursor:default;padding-left:32px;font-size:13px;font-weight:700;}
+  .bilan-sub .bilan-cell{background:rgba(255,255,255,.65);box-shadow:none;}
+  .bilan-sub .bilan-cell .mono{font-size:13px;}
+  .liste-head{display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px;min-width:0;}
+  .liste-filtres{display:flex;flex-wrap:wrap;gap:8px;}
+  .liste-filtres .pill-field{flex:1 1 240px;min-width:0;}
+  .liste-filtres select,.liste-filtres input{flex:1;min-width:0;width:100%;}
+  .liste-total{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px;color:#4b5b72;}
+  .liste-total b{color:#0b1b33;}
+  /* Comptes : choix de plusieurs personnes */
+  .pchips-multi{align-items:center;}
+  .pchip-grp{padding-left:8px!important;}
+  .pchip-duo{display:inline-flex;}
+  .pchip-duo>span+span{margin-left:-6px;}
+  .pchip-sep{width:1px;height:24px;background:#d5dde8;margin:0 2px;}
+  .pchip-x{margin-left:2px;font-size:15px;line-height:1;color:#4b5b72;}
+  .logout-ico{display:none;}
+
   /* Anciens écrans */
   .header-inner{display:flex;justify-content:space-between;align-items:center;max-width:1320px;margin:0 auto;height:68px;}
   .month-bar{display:flex;gap:4px;flex-wrap:wrap;}
@@ -254,6 +314,18 @@ function GlobalStyles(){return(<style dangerouslySetInnerHTML={{__html:`
     .hero-big{font-size:40px;line-height:44px;}
     .content-wrap.overlap{margin-top:-72px;}
     .imm-params{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+    .dvf-box{padding:16px!important;}
+    .dvf-fourchette{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;}
+    .dvf-fourchette>:nth-child(2){grid-column:1 / -1;order:-1;}
+    .dvf-fourchette>div{padding:10px 12px!important;min-width:0;}
+    .dvf-compare{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;}
+    .dvf-compare>div{min-width:0;}
+    .dvf-compare>div:last-child{grid-column:1 / -1;}
+    .dvf-compare button{white-space:normal!important;}
+    .dvf-sites{grid-template-columns:minmax(0,1fr)!important;}
+    .dvf-sites a{min-width:0;}
+    .budget-hero-grid{grid-template-columns:minmax(0,1fr)!important;gap:12px!important;}
+    .budget-hero-grid>div:nth-child(2){width:auto!important;height:1px;}
     .content-wrap{padding:0 16px 48px;}
     .stack{gap:16px;}
     .card{border-radius:28px;padding:20px;gap:14px;}
@@ -290,8 +362,82 @@ function GlobalStyles(){return(<style dangerouslySetInnerHTML={{__html:`
     .tax-grid{grid-template-columns:1fr!important;}
     .virement-grid{grid-template-columns:1fr!important;}
   }
+  @media(max-width:768px){
+    .brand{gap:10px;min-width:0;}
+    .brand-name{white-space:nowrap;}
+    .top-bar{gap:10px;}
+    .top-actions{gap:8px;}
+    .user-pill{padding:4px;gap:6px;}
+    .user-pill img,.user-pill .avatar{width:32px;height:32px;}
+    .logout-txt{display:none;}
+    .logout-ico{display:block;}
+    .user-pill button{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;}
+    .kpi-value,.kpi-num{font-size:clamp(18px,6.2vw,26px)!important;line-height:1.15!important;white-space:nowrap;}
+    .kpi{min-width:0;}
+    .kpi-top .badge{max-width:62%;}
+    .periode-ctl{width:100%;}
+    .periode-ctl .seg{width:100%;justify-content:space-between;}
+    .periode-ctl .seg button{flex:1;padding:8px 6px;}
+    .stepper{width:100%;justify-content:space-between;}
+    .stepper span{flex:1;min-width:0;}
+    .hero-compte{margin-left:0;width:100%;}
+    .hero-compte select{max-width:none;flex:1;width:100%;}
+    .pill-field-light{min-width:0;width:100%;}
+    .evo-detail{font-size:12px;gap:6px 12px;padding:10px 12px;}
+    .evo-detail b{width:100%;}
+    .person-btn{grid-template-columns:42px minmax(0,1fr) 24px;}
+    .person-go{width:24px;height:24px;}
+    .poste-donut{justify-content:center;gap:16px;}
+    .bilan-head{display:none;}
+    .bilan-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+    .bilan-name{grid-column:1 / -1;}
+    .bilan-col{display:block;}
+    .bilan-cell{align-items:flex-start;text-align:left;padding:8px 10px;}
+    .bilan-sub .bilan-name{padding-left:10px;}
+    .op-row{grid-template-columns:38px minmax(0,1fr) auto;gap:10px;padding:10px 12px 10px 10px;align-items:start;border-radius:18px;}
+    .op-row>span:first-child{width:38px!important;height:38px!important;border-radius:13px!important;}
+    .op-title{font-size:13px;line-height:18px;}
+    .op-amount{font-size:13px;padding-top:1px;}
+    .op-mob{flex-wrap:wrap;}
+    .op-mob .tag{white-space:normal;}
+    .tag{font-size:11px;padding:4px 8px;}
+    .legend-row{font-size:13px;gap:8px;}
+    .card-sub{overflow-wrap:anywhere;}
+    .sect-solo-leg{max-width:none;flex:1 1 100%;}
+    .pchips-multi{gap:6px;}
+    .pchips-multi button{font-size:12px;padding:4px 10px 4px 4px;}
+    .pchips-multi .pchip-grp{padding-left:6px!important;}
+    .pchip-sep{display:none;}
+    .acc-who{min-width:0;overflow-wrap:anywhere;}
+    .fresh{white-space:normal;}
+    .etab-row>span:first-child>span:first-child{flex-wrap:wrap;}
+    .filles-grid{grid-template-columns:minmax(0,1fr);}
+    .facts{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+    .facts dd{overflow-wrap:anywhere;}
+    .bars-legend{font-size:11px;}
+    .poste-op{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;}
+    .poste-op>.hint:first-child{grid-column:1 / -1;}
+    .poste-head{padding:12px 14px;}
+  }
   @media(max-width:400px){
-    .grid-kpi{grid-template-columns:repeat(2,minmax(0,1fr));}
+    .grid-kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+    .kpi{padding:14px;border-radius:22px;}
+    .kpi .badge{font-size:10px;padding:3px 7px;}
+    .card{padding:16px;border-radius:24px;}
+    .brand-tile{width:34px;height:34px;}
+    .brand{gap:8px;}
+    .brand-name{font-size:15px;overflow:hidden;text-overflow:ellipsis;}
+    .brand>div:last-child{min-width:0;}
+    .top-bar{gap:8px;}
+    .user-pill{gap:4px;}
+    .kpi-top{flex-wrap:wrap;}
+    .discret-btn{width:40px;height:40px;}
+    .nav-pill{padding:8px 9px;}
+    .hero-title{font-size:26px;line-height:32px;}
+    .sect-solo{padding:14px;}
+    .facts{grid-template-columns:minmax(0,1fr);}
+    .dvf-compare{grid-template-columns:minmax(0,1fr)!important;}
+    .form-grid{grid-template-columns:minmax(0,1fr)!important;}
   }
 `}}/>);}
 
@@ -439,7 +585,7 @@ export default function BudgetApp(){
           <div className="user-pill">
             {user.picture?<img src={user.picture} alt="" referrerPolicy="no-referrer"/>:<span className="avatar" aria-hidden="true" style={{display:"inline-flex",alignItems:"center",justifyContent:"center",background:"radial-gradient(circle at 30% 28%, #fff 0%, #cfe0ff 20%, #3462b0 62%, #1b4378 100%)",fontSize:12,fontWeight:800}}>{(user.name||"?").slice(0,2).toUpperCase()}</span>}
             <span className="uname" style={{fontSize:14,fontWeight:700}}>{user.name?.split(" ")[0]}</span>
-            <button type="button" onClick={logout}>Déconnexion</button>
+            <button type="button" onClick={logout} aria-label="Déconnexion" title="Déconnexion"><span className="logout-txt">Déconnexion</span><svg className="logout-ico" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg></button>
           </div>
           </div>
         </header>
@@ -687,7 +833,7 @@ function SimulateurImmobilier({ pret }) {
               </p>
             </Card>
             <Card title="💰 Revenus du foyer">
-              <div style={styles.formGrid}>
+              <div className="form-grid" style={styles.formGrid}>
                 <FormField label="Revenu net Lionel (après PAS)" hint="Freelance portage salarial HIWAY" suffix="€/mois"><NumInput value={revLionel} onChange={setRevLionel}/></FormField>
                 <FormField label="Revenu net Ophélie (après PAS)" hint="CDI" suffix="€/mois"><NumInput value={revOphelie} onChange={setRevOphelie}/></FormField>
                 <FormField label="Taux PAS" suffix="%"><NumInput value={tauxPAS} onChange={setTauxPAS} step={0.1}/></FormField>
@@ -701,7 +847,7 @@ function SimulateurImmobilier({ pret }) {
                 </div>
                 <span style={{ fontSize: 14, color: '#2a5394' }}>Je vends ma maison avant d&apos;acheter</span>
               </div>
-              <div style={styles.formGrid}>
+              <div className="form-grid" style={styles.formGrid}>
                 <FormField label="Mensualité crédit actuel" hint={pret ? "Finary, hors assurance. Ajoute l'assurance si tu gardes la maison" : "Assurance comprise si tu gardes la maison"} suffix="€/mois"><NumInput value={mensActuelle} onChange={setMensActuelle}/></FormField>
                 <FormField label="Capital restant dû" hint={pret ? "Repris de Finary, mis à jour chaque dimanche" : "Voir le tableau d'amortissement"} suffix="€"><NumInput value={crd} onChange={setCrd}/></FormField>
                 <FormField label="Taux du prêt actuel" hint="Sert au calcul des indemnités de remboursement anticipé" suffix="%"><NumInput value={tauxActuel} onChange={setTauxActuel} step={0.01}/></FormField>
@@ -710,7 +856,7 @@ function SimulateurImmobilier({ pret }) {
             </Card>
             {vendMaison && <EstimationBienDVF prixVente={prixVente} onPrixChange={setPrixVente}/>}
             <Card title="📈 Paramètres du prêt">
-              <div style={styles.formGrid}>
+              <div className="form-grid" style={styles.formGrid}>
                 <FormField label="Apport personnel (hors vente)" hint="PEE Ophélie, épargne…" suffix="€"><NumInput value={apportPerso} onChange={setApportPerso}/></FormField>
                 <FormField label="Durée du prêt" hint="25 ans maximum selon la règle HCSF"><select value={duree} onChange={e => changeDuree(+e.target.value)} style={styles.select}><option value={15}>15 ans</option><option value={20}>20 ans</option><option value={25}>25 ans</option></select></FormField>
                 <div>
@@ -732,7 +878,7 @@ function SimulateurImmobilier({ pret }) {
           </div>
           <div>
             <div style={styles.budgetHero}>
-              <div style={styles.budgetHeroGrid}>
+              <div className="budget-hero-grid" style={styles.budgetHeroGrid}>
                 <div><p style={styles.budgetLabel}>Budget net (hors notaire)</p><p style={styles.budgetValueLarge}>{fmt(r.budgetNet)}</p><p style={styles.budgetNote}>Prix d&apos;achat maximum</p></div>
                 <div style={{ width: 1, background: 'rgba(255,255,255,0.2)' }}/>
                 <div><p style={styles.budgetLabel}>Budget tout compris</p><p style={{ ...styles.budgetValueLarge, fontSize: 22 }}>{fmt(r.budgetTotal)}</p><p style={styles.budgetNote}>Frais notaire inclus (~8%)</p></div>
@@ -900,7 +1046,7 @@ function VillesDVF({ villes, filterSecurite, setFilterSecurite, filterBudget, se
   return (
     <div>
       <Card title="🎯 Filtres">
-        <div style={styles.formGrid}>
+        <div className="form-grid" style={styles.formGrid}>
           <FormField label="Budget max" suffix="€"><NumInput value={filterBudget} onChange={setFilterBudget}/></FormField>
           <FormField label="Sécurité minimum"><select value={filterSecurite} onChange={e => setFilterSecurite(+e.target.value)} style={styles.select}><option value={3}>3+ étoiles</option><option value={4}>4+ étoiles</option><option value={5}>5 étoiles</option></select></FormField>
         </div>
@@ -1669,7 +1815,7 @@ function MarcheImmobilier({ r, surfaceMin, nbChambres, styles }) {
 
       {/* Boutons sites */}
       {urls && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="dvf-sites" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           {SITES.map(site => (
             <a key={site.key} href={urls[site.key]} target="_blank" rel="noreferrer"
                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', background: '#fff', border: `2px solid ${site.color}33`, borderLeft: `4px solid ${site.color}`, borderRadius: 12, textDecoration: 'none', transition: 'transform 0.15s' }}
@@ -1761,10 +1907,10 @@ function EstimationBienDVF({ prixVente, onPrixChange }) {
   const lS = { fontSize: 10, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: 5 };
 
   return (
-    <div style={{ background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)', border: '1.5px solid #7dd3fc', borderRadius: 18, padding: 24, marginTop: 0 }}>
+    <div className="dvf-box" style={{ background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)', border: '1.5px solid #7dd3fc', borderRadius: 18, padding: 24, marginTop: 0 }}>
 
       {/* En-tête */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
         <div>
           <div style={{ fontSize: 16, fontWeight: 700, color: '#0369a1', display: 'flex', alignItems: 'center', gap: 8 }}>
             📊 Estimation DVF de votre bien
@@ -1850,7 +1996,7 @@ function EstimationBienDVF({ prixVente, onPrixChange }) {
       {/* Barre de fourchette visuelle */}
       {estimCentrale && estimBasse && estimHaute && (
         <div style={{ marginBottom: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 8, marginBottom: 8 }}>
+          <div className="dvf-fourchette" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 8, marginBottom: 8 }}>
             <div style={{ background: '#fff', border: '1px solid #bae6fd', borderRadius: 12, padding: '12px 16px' }}>
               <div style={{ fontSize: 10, color: '#38bdf8', textTransform: 'uppercase', fontWeight: 700, marginBottom: 4 }}>Basse (−10%)</div>
               <div style={{ fontSize: 20, fontWeight: 700, color: '#0369a1' }}>{estimBasse.toLocaleString('fr-FR')} €</div>
@@ -1879,7 +2025,7 @@ function EstimationBienDVF({ prixVente, onPrixChange }) {
 
       {/* Ligne comparaison + actions */}
       {estimCentrale && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 10, alignItems: 'center' }}>
+        <div className="dvf-compare" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 10, alignItems: 'center' }}>
           <div style={{ background: '#fff', border: '1px solid #bae6fd', borderRadius: 10, padding: '12px 14px' }}>
             <div style={{ fontSize: 10, color: '#38bdf8', textTransform: 'uppercase', fontWeight: 700, marginBottom: 3 }}>Prix saisi</div>
             <div style={{ fontSize: 18, fontWeight: 700, color: '#1e3a5f' }}>{prixVente.toLocaleString('fr-FR')} €</div>
@@ -1972,7 +2118,7 @@ const styles = {
   annonceBody: { padding: '12px 14px 14px' },
   annonceSpecs: { display: 'flex', gap: 12, fontSize: 12, color: '#4b5b72', borderTop: '1px solid #e3eaf5', paddingTop: 10, marginBottom: 10 },
   annonceStatus: { padding: '6px 10px', borderRadius: 6, fontSize: 12, fontWeight: 500 },
-  scenariosGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 },
+  scenariosGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 16 },
   scenarioCard: { background: '#f6f8fb', borderRadius: 14, padding: 20, position: 'relative' },
   scenarioBadge: { position: 'absolute', top: -10, left: 14, padding: '3px 10px', background: '#22c55e', color: '#fff', fontSize: 11, fontWeight: 600, borderRadius: 4 },
   villesGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 },
