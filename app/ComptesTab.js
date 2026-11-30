@@ -223,7 +223,8 @@ export function ComptesTab({ finary }) {
     }
     const maisonC = comptes.find((c) => c.type === "real-estate");
     // Prêt : tableau d'amortissement de la banque (lib/pret.js), à la dernière échéance prélevée.
-    const ep = etat(Math.max(1, rangAu(aujourdHui())));
+    // Même date que les dettes du relevé : la dernière échéance prélevée au dernier relevé Finary.
+    const ep = etat(Math.max(1, rangAu(d.pretBanque?.releve || aujourdHui())));
     const pret = { nom: `${PRET.banque}, prêt n° ${PRET.numero}. Détail et curseur dans l'onglet Patrimoine.`, montant_initial: PRET.montant, capital_restant: ep.crd, taux: PRET.taux, mensualite: PRET.mensualite, debut: dateEcheance(1), fin: dateEcheance(PRET.duree), interets: ep.ligne.interets, capital: ep.ligne.capital, echRestantes: ep.echRestantes };
     const filles = FILLES.map((f) => {
       const rows = comptes.filter((c) => c.owners.some((o) => o.name === f));

@@ -67,7 +67,7 @@ Le bilan croise ces familles avec quatre périodes : la dernière semaine, le de
 
 L'assurance vient des prélèvements Kereis France sur le compte commun (Ophélie 51,46 €, Lionel 48,34 € par mois). Les relevés remontent à février 2026 : avant, l'assurance n'est pas comptée. Si un tarif change, mets à jour `ASSURANCES`.
 
-Finary calcule lui-même un capital restant dû sur 305 mois, un peu plus bas que celui de la banque. Les cartes du haut gardent le chiffre de Finary et rappellent celui de la banque. Le simulateur immobilier, la carte Prêt de l'onglet Comptes et l'assistant IA prennent le tableau de la banque.
+Finary calcule lui-même un capital restant dû sur 305 mois, plus bas que celui de la banque (304 118,92 € contre 309 506,49 € en novembre 2026, chiffre confirmé dans l'appli Caisse d'Epargne). `alignerSurBanque` remplace le chiffre de Finary dès le chargement des données : compte du prêt, dettes et patrimoine net du foyer et de chaque titulaire (selon sa part), courbe du patrimoine sur 12 mois. Chaque relevé prend la dernière échéance prélevée à sa date, donc le chiffre baisse chaque mois à la synchro qui suit le 5. `crdFinary` reproduit la formule de Finary au centime pour retirer son chiffre des points passés de la courbe. Le simulateur immobilier et l'assistant IA prennent aussi le tableau de la banque.
 
 ### Simulateur IR
 

@@ -8,7 +8,7 @@ import { posteLabel } from "../lib/postes";
 import { famille, salaireDe, etendue, serie, nomMois } from "../lib/tags";
 import { HeroActions, useHeroText, ReloadButton, SECTION_COULEUR } from "./ui";
 import { PretSection } from "./PretSection";
-import { contextePret, etat, rangAu, aujourdHui } from "../lib/pret";
+import { contextePret, alignerSurBanque } from "../lib/pret";
 import { rattacher, corrigerReleve, noteRattachements } from "../lib/comptes";
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, LineChart, XAxis, YAxis, CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell,
@@ -37,6 +37,7 @@ const frDateTime = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "—" : `${d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} à ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
 };
+const jourLong = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const daysBetween = (a, b) => Math.floor((new Date(b) - new Date(a)) / 86400000);
 
 // ─── Styles (mêmes codes visuels que BudgetApp) ────────────────────────────
@@ -73,7 +74,8 @@ export function useFinary(enabled) {
       }
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || `Erreur ${r.status}`);
-      setSt({ loading: false, error: null, data: d });
+      // Le capital restant dû du prêt vient du tableau de la banque, pas du calcul de Finary.
+      setSt({ loading: false, error: null, data: alignerSurBanque(d) });
     } catch (e) {
       setSt((s) => ({ loading: false, error: String(e.message || e), data: s.data }));
     }
@@ -240,7 +242,6 @@ function monthStats(m, budgetMois, cats) {
 // ─── Onglet Patrimoine ──────────────────────────────────────────────────────
 export function PatrimoineTab({ finary }) {
   const [withRe, setWithRe] = useState(true);
-  const crdBanque = useMemo(() => etat(Math.max(1, rangAu(aujourdHui()))).crd, []);
   const d = finary.data;
   const v = useMemo(() => {
     if (!d) return null;
@@ -270,13 +271,13 @@ export function PatrimoineTab({ finary }) {
               <>
                 <Kpi i={0} label="Patrimoine net" value={eur(v.foyer.net)} sub="Tout ce que vous possédez, moins ce que vous devez" color={C.ink} />
                 <Kpi i={1} label="Actifs bruts" value={eur(v.foyer.actifs)} sub="Avant les dettes, maison comprise" color={C.blue} />
-                <Kpi i={2} label="Dettes" value={eur(v.foyer.dettes)} sub={`Prêt immobilier selon Finary. Tableau de la banque : ${eur(crdBanque)}, détail en bas de page`} color={C.red} />
+                <Kpi i={2} label="Dettes" value={eur(v.foyer.dettes)} sub={d.pretBanque ? `Capital restant du prêt immobilier après l'échéance du ${jourLong(d.pretBanque.date)}, tableau de la banque` : "Capital restant du prêt immobilier"} color={C.red} />
               </>
             ) : (
               <>
                 <Kpi i={0} label="Patrimoine hors maison" value={eur(sum(v.people, (p) => p.netSansImmo))} sub="Patrimoine net sans la maison ni le prêt" color={C.ink} />
                 <Kpi i={1} label="Valeur de la maison" value={eur(sum(v.people, (p) => p.re))} sub="Estimation saisie dans Finary" color={C.blue} />
-                <Kpi i={2} label="Prêt restant" value={eur(sum(v.people, (p) => p.loans))} sub={`Selon Finary. Tableau de la banque : ${eur(crdBanque)}`} color={C.red} />
+                <Kpi i={2} label="Prêt restant" value={eur(sum(v.people, (p) => p.loans))} sub={d.pretBanque ? `Après l'échéance du ${jourLong(d.pretBanque.date)}, tableau de la banque` : "Capital restant dû"} color={C.red} />
               </>
             )}
             <Kpi i={3} label="Actifs financiers" value={eur(v.foyer.actifs_financiers)} sub="Livrets, actions, fonds, fonds euros, crypto. Sans comptes courants ni immobilier" color={C.violet} />
@@ -308,7 +309,7 @@ export function PatrimoineTab({ finary }) {
           <div className="fade-up" style={CS}>
             <h3 style={{ ...H3, fontSize: 18 }}>Le patrimoine de chacun</h3>
             <p style={{ fontSize: 12, color: C.muted, marginTop: 4, marginBottom: 18 }}>
-              {withRe ? "Patrimoine net selon Finary. La maison, le prêt et le compte joint sont partagés à 50/50 entre Ophélie et toi." : "Patrimoine net sans la maison ni le prêt immobilier. Les montants des filles ne changent pas."}
+              {withRe ? "Patrimoine net selon Finary, avec le prêt du tableau de la banque. La maison, le prêt et le compte joint sont partagés à 50/50 entre Ophélie et toi." : "Patrimoine net sans la maison ni le prêt immobilier. Les montants des filles ne changent pas."}
             </p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 14 }}>
               {v.people.map((p) => {
@@ -343,7 +344,7 @@ export function PatrimoineTab({ finary }) {
           <ObjectifsCard rows={d.objectifs} />
           <PretSection
             maison={sum((d.comptes || []).filter((c) => c.type === "real-estate"), (c) => c.solde_eur)}
-            finaryCrd={(d.comptes || []).find((c) => c.type === "loan")?.solde_eur ?? (d.pret || [])[0]?.capital_restant ?? null}
+            finaryCrd={d.pretBanque?.finary ?? null}
           />
         </div>
       )}

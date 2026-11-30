@@ -260,7 +260,7 @@ export function PretSection({ maison, finaryCrd }) {
           Assurance emprunteur : deux contrats Kereis France prélevés sur le compte commun ({ASSURANCES.map((a) => `${a.personne} ${eur2(a.mensuel)}`).join(", ")} par mois), connus depuis {moisLong(ASSURANCE_CONNUE_DEPUIS)}.
         </p>
         {ecartFinary != null && (
-          <p className="note">Finary affiche {eur0(ecartFinary)} de capital restant dû : il le calcule lui-même sur 305 mois. Le tableau de la banque donne {eur0(eAuj.crd)} après l'échéance du {dateLongue(eAuj.date)}, et c'est lui qui fait foi ici.</p>
+          <p className="note">Finary affiche {eur0(ecartFinary)} de capital restant dû : il le calcule lui-même sur 305 mois. Le site met partout le chiffre du tableau de la banque, confirmé dans l'appli Caisse d'Epargne : dettes, patrimoine net de chacun, comptes et courbes. Il change à la synchro qui suit chaque échéance du 5.</p>
         )}
       </section>
     </>
