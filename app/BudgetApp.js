@@ -7,6 +7,7 @@ import { OperationsTab } from "./OperationsTab";
 import { ComptesTab } from "./ComptesTab";
 import { HeroCtx } from "./ui";
 import { useMontantsMasques, BoutonMontants } from "./discret";
+import { PRET, etat, rangAu, aujourdHui, assuranceMensuelle } from "../lib/pret";
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const fmt = (n) => new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n||0);
@@ -608,7 +609,7 @@ export default function BudgetApp(){
     {tab==="placements"&&<FinaryGate finary={finary}><ComptesTab finary={finary}/></FinaryGate>}
     {tab==="impots"&&<div className="fade-up"><SimulateurIR/></div>}
     {tab==="assistant"&&<div className="fade-up card"><AIAssistant finaryData={finary.data}/></div>}
-    {tab==="immobilier"&&<div className="fade-up card"><SimulateurImmobilier pret={(finary.data?.pret||[])[0]}/></div>}
+    {tab==="immobilier"&&<div className="fade-up card"><SimulateurImmobilier/></div>}
     <div style={{textAlign:"center",padding:"40px 0 0",color:"#8392a8",fontSize:11}}>Budget familial Tchamfong · {new Date().getFullYear()}</div>
     </main>
   </div>
@@ -643,6 +644,7 @@ const TAUX_REPERE = { 15: 3.56, 20: 3.76, 25: 3.85 };
 const TAUX_REPERE_DATE = "novembre 2026";
 const SIMU_KEY = "bf_simu_immo_v1";
 const pct = (n, d = 2) => `${Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d })} %`;
+const fmtCts = (n) => `${Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
 function loadSimu() {
   try { return JSON.parse(window.localStorage.getItem(SIMU_KEY) || "{}") || {}; } catch { return {}; }
@@ -703,7 +705,12 @@ function calcCapacite(mensualite, tauxAnnuel, dureeAns, tauxAssurance = 0) {
   return mensualite / (facteur + tauxAssurance / 100 / 12);
 }
 
-function SimulateurImmobilier({ pret }) {
+function SimulateurImmobilier() {
+  // Prêt actuel : tableau d'amortissement de la banque (lib/pret.js), à la dernière échéance prélevée.
+  const pret = useMemo(() => {
+    const e = etat(Math.max(1, rangAu(aujourdHui())));
+    return { crd: Math.round(e.crd), date: e.date, mensualite: PRET.mensualite, assurance: assuranceMensuelle(), taux: PRET.taux };
+  }, []);
   const saved = useMemo(() => loadSimu(), []);
   const [activeTab, setActiveTab] = useState('simulation');
   const [revLionel,   setRevLionel]   = useState(saved.revLionel ?? 3900);
@@ -711,9 +718,9 @@ function SimulateurImmobilier({ pret }) {
   const [tauxPAS,     setTauxPAS]     = useState(saved.tauxPAS ?? 13.4);
   const [chargesFixes,setChargesFixes]= useState(saved.chargesFixes ?? 3614);
   const [apportPerso, setApportPerso] = useState(saved.apportPerso ?? 30000);
-  const [mensActuelle,setMensActuelle]= useState(1692);
-  const [crd,         setCrd]         = useState(312000);
-  const [tauxActuel,  setTauxActuel]  = useState(1.6);
+  const [mensActuelle,setMensActuelle]= useState(() => Math.round(pret.mensualite + pret.assurance));
+  const [crd,         setCrd]         = useState(pret.crd);
+  const [tauxActuel,  setTauxActuel]  = useState(pret.taux);
   const [prixVente,   setPrixVente]   = useState(saved.prixVente ?? 510000);
   const [duree,       setDuree]       = useState(saved.duree ?? 25);
   const [taux,        setTaux]        = useState(saved.taux ?? TAUX_REPERE[saved.duree ?? 25]);
@@ -724,17 +731,7 @@ function SimulateurImmobilier({ pret }) {
   const [vendMaison,          setVendMaison]          = useState(saved.vendMaison ?? true);
   const [mensualiteSouhaitee, setMensualiteSouhaitee] = useState(saved.mensualiteSouhaitee ?? 2500);
 
-  // Prêt actuel : repris de Finary (mis à jour chaque dimanche), modifiable ensuite.
-  const pretApplique = useRef(false);
-  useEffect(() => {
-    if (!pret || pretApplique.current) return;
-    pretApplique.current = true;
-    if (pret.capital_restant > 0) setCrd(Math.round(pret.capital_restant));
-    if (pret.mensualite > 0) setMensActuelle(Math.round(pret.mensualite));
-    if (pret.taux > 0) setTauxActuel(pret.taux);
-  }, [pret]);
-
-  // Les saisies sont gardées dans ce navigateur. Le prêt actuel vient de Finary, il n'est pas gardé.
+  // Les saisies sont gardées dans ce navigateur. Le prêt actuel vient du tableau de la banque, il n'est pas gardé.
   useEffect(() => {
     try {
       window.localStorage.setItem(SIMU_KEY, JSON.stringify({ revLionel, revOphelie, tauxPAS, chargesFixes, apportPerso, prixVente, duree, taux, tauxManuel, tauxAssurance, surfaceMin, nbChambres, vendMaison, mensualiteSouhaitee }));
@@ -848,8 +845,8 @@ function SimulateurImmobilier({ pret }) {
                 <span style={{ fontSize: 14, color: '#2a5394' }}>Je vends ma maison avant d&apos;acheter</span>
               </div>
               <div className="form-grid" style={styles.formGrid}>
-                <FormField label="Mensualité crédit actuel" hint={pret ? "Finary, hors assurance. Ajoute l'assurance si tu gardes la maison" : "Assurance comprise si tu gardes la maison"} suffix="€/mois"><NumInput value={mensActuelle} onChange={setMensActuelle}/></FormField>
-                <FormField label="Capital restant dû" hint={pret ? "Repris de Finary, mis à jour chaque dimanche" : "Voir le tableau d'amortissement"} suffix="€"><NumInput value={crd} onChange={setCrd}/></FormField>
+                <FormField label="Mensualité crédit actuel" hint={`Assurance comprise : ${fmtCts(pret.mensualite)} + ${fmtCts(pret.assurance)} d'assurance`} suffix="€/mois"><NumInput value={mensActuelle} onChange={setMensActuelle}/></FormField>
+                <FormField label="Capital restant dû" hint={`Tableau de la banque, après l'échéance du ${new Date(`${pret.date}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`} suffix="€"><NumInput value={crd} onChange={setCrd}/></FormField>
                 <FormField label="Taux du prêt actuel" hint="Sert au calcul des indemnités de remboursement anticipé" suffix="%"><NumInput value={tauxActuel} onChange={setTauxActuel} step={0.01}/></FormField>
                 {vendMaison && <FormField label="Prix de vente estimé" hint="72m² Carrez + 35m² niv.0 • Plateau Fontenay" suffix="€"><NumInput value={prixVente} onChange={setPrixVente}/></FormField>}
               </div>
