@@ -36,11 +36,11 @@ const FILTRES = {
 };
 
 // Cache partagé entre toutes les instances Vercel (cache de données de Next).
-// La tâche planifiée écrit les tables le dimanche vers 6 h, heure de Paris.
-// Une lecture d'Airtable sert donc toute la semaine, du dimanche 7 h au dimanche suivant 7 h.
-// Le bouton « Recharger » vide ce cache à tout moment.
+// La synchro peut tourner à tout moment (le dimanche à 6 h, ou lancée à la main) :
+// une heure au plus tard, le site affiche ce qu'elle a écrit.
+// Le bouton « Recharger » vide ce cache tout de suite.
 const CACHE_TAG = "finary";
-const CACHE_SECONDS = 8 * 24 * 60 * 60;
+const CACHE_SECONDS = 60 * 60;
 
 // Airtable accepte 5 requêtes par seconde et par base : on espace les départs de 250 ms (4 par seconde).
 const PARALLELE = 4;
@@ -101,7 +101,7 @@ async function lireAirtable() {
 }
 
 // La semaine fait partie de la clé : le premier passage après le dimanche 7 h relit Airtable.
-const lireEnCache = unstable_cache(async (_semaine) => lireAirtable(), ["finary-airtable-v5"], {
+const lireEnCache = unstable_cache(async (_semaine) => lireAirtable(), ["finary-airtable-v6"], {
   revalidate: CACHE_SECONDS,
   tags: [CACHE_TAG],
 });

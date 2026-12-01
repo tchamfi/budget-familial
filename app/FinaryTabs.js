@@ -136,7 +136,7 @@ function Toggle({ checked, onChange, label }) {
 }
 function TabHeader({ title, finary, children }) {
   const sync = synthese(finary.data, "derniere_synchro").texte;
-  useHeroText({ title, sub: sync ? `Données Finary du ${frDateTime(sync)}. Mise à jour automatique chaque semaine.` : undefined });
+  useHeroText({ title, sub: sync ? `Données Finary du ${frDateTime(sync)}. Mises à jour à chaque synchro.` : undefined });
   return (
     <HeroActions>
       {children}
@@ -464,16 +464,22 @@ function weekView(rows = []) {
     })
     .sort((a, b) => Math.max(b.semaine, b.moyenne || 0) - Math.max(a.semaine, a.moyenne || 0));
   const hasMoy = lines.some((l) => l.moyenne != null);
+  const fin = cur[0]?.fin;
+  // Semaine en cours : la synchro copie les opérations jusqu'à la veille, donc la semaine est incomplète.
+  const jours = fin && last ? Math.round((new Date(fin) - new Date(last)) / 86400000) + 1 : 7;
   return {
     debut: last,
-    fin: cur[0]?.fin,
+    fin,
+    partielle: jours < 7,
+    jours,
     prevDebut: prev,
     lines,
     total: sum(lines, (l) => l.semaine),
     totalPrev: prev ? sum(lines, (l) => l.precedente) : null,
     totalMoy: hasMoy ? sum(lines, (l) => l.moyenne) : null,
     hors: cur.filter((r) => HORS_QUOTIDIEN.has(r.categorie) && r.depenses > 0).sort((a, b) => b.depenses - a.depenses),
-    history: weeks.map((wk) => ({ label: frDate(wk).slice(0, 5), total: Math.round(sum(quot(of(wk)), (r) => r.depenses)) })),
+    // La semaine en cours reste hors du graphique : une semaine incomplète ferait une barre artificiellement basse.
+    history: weeks.filter((wk) => wk !== last || jours >= 7).map((wk) => ({ label: frDate(wk).slice(0, 5), total: Math.round(sum(quot(of(wk)), (r) => r.depenses)) })),
   };
 }
 
@@ -494,20 +500,27 @@ function SemaineSection({ data }) {
   const w = useMemo(() => weekView(data.semaine || []), [data.semaine]);
   const groups = useMemo(() => merchantsView(data.marchands || []), [data.marchands]);
   if (!w) return null;
-  const vsPrev = w.totalPrev != null ? deltaPct(w.total, w.totalPrev) : null;
-  const vsMoy = w.totalMoy != null ? deltaPct(w.total, w.totalMoy) : null;
+  // En cours de semaine, les références sont ramenées au prorata des jours écoulés.
+  const ratio = w.partielle ? w.jours / 7 : 1;
+  const prevRef = w.totalPrev != null ? w.totalPrev * ratio : null;
+  const moyRef = w.totalMoy != null ? w.totalMoy * ratio : null;
+  const vsPrev = prevRef != null ? deltaPct(w.total, prevRef) : null;
+  const vsMoy = moyRef != null ? deltaPct(w.total, moyRef) : null;
   const max = Math.max(1, ...w.lines.map((l) => Math.max(l.semaine, l.moyenne || 0, l.precedente || 0)));
   return (
     <>
       <div className="fade-up" style={CS}>
-        <h3 style={{ ...H3, fontSize: 18 }}>Semaine du {dayLong(w.debut)} au {dayLong(w.fin)}</h3>
+        <h3 style={{ ...H3, fontSize: 18 }}>
+          Semaine du {dayLong(w.debut)} au {dayLong(w.fin)}
+          {w.partielle && <span style={{ fontSize: 12, fontWeight: 600, color: C.muted, marginLeft: 8 }}>en cours, {w.jours} jour{w.jours > 1 ? "s" : ""} sur 7</span>}
+        </h3>
         <p style={{ fontSize: 12, color: C.muted, margin: "6px 0 18px", lineHeight: 1.6 }}>
           Dépenses du quotidien : tout ce qui sort, sauf le prêt, les impôts, les factures, les frais bancaires, les dépenses pro, les virements entre comptes et les placements.
         </p>
         <div className="grid-kpi" style={{ marginBottom: 20 }}>
           <Kpi i={0} label="Dépenses du quotidien" value={eur(w.total)} sub="Cette semaine" color={C.ink} />
-          <Kpi i={1} label="Par rapport à la semaine d'avant" value={signed(vsPrev)} sub={w.totalPrev != null ? `${eur(w.totalPrev)} la semaine du ${dayLong(w.prevDebut)}` : "Pas encore de semaine précédente"} color={deltaColor(vsPrev)} />
-          <Kpi i={2} label="Par rapport à votre moyenne" value={signed(vsMoy)} sub={w.totalMoy != null ? `${eur(w.totalMoy)} par semaine en moyenne sur 12 semaines` : "Moyenne indisponible"} color={deltaColor(vsMoy)} />
+          <Kpi i={1} label="Par rapport à la semaine d'avant" value={signed(vsPrev)} sub={prevRef != null ? `${eur(prevRef)} ${w.partielle ? "au prorata de" : "la semaine du"} ${w.partielle ? `${w.jours} jour${w.jours > 1 ? "s" : ""} de la semaine du ${dayLong(w.prevDebut)}` : dayLong(w.prevDebut)}` : "Pas encore de semaine précédente"} color={deltaColor(vsPrev)} />
+          <Kpi i={2} label="Par rapport à votre moyenne" value={signed(vsMoy)} sub={moyRef != null ? (w.partielle ? `${eur(moyRef)} au prorata de la moyenne de 12 semaines` : `${eur(moyRef)} par semaine en moyenne sur 12 semaines`) : "Moyenne indisponible"} color={deltaColor(vsMoy)} />
         </div>
         <div className="table-scroll">
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 620 }}>
@@ -568,7 +581,7 @@ function SemaineSection({ data }) {
           </div>
         )}
         <Note>
-          Semaine du dimanche au samedi, lue chaque dimanche matin. Les banques transmettent certaines opérations avec un à trois jours de retard : la dernière semaine est recalculée le dimanche suivant.
+          Semaine du dimanche au samedi. La semaine en cours est recalculée à chaque synchro, jusqu'à la veille. Les banques transmettent certaines opérations avec un à trois jours de retard : une semaine passée est recalculée lors des synchros suivantes.
         </Note>
       </div>
 
@@ -896,7 +909,7 @@ export function finaryContext(d) {
     if (rec != null) s += `Charges récurrentes détectées par Finary : ${eur(rec)} par mois (hors charges annuelles).\n`;
     const w = weekView(d.semaine || []);
     if (w) {
-      s += `Semaine du ${dayLong(w.debut)} au ${dayLong(w.fin)} : dépenses du quotidien ${eur(w.total)}`;
+      s += `Semaine du ${dayLong(w.debut)} au ${dayLong(w.fin)}${w.partielle ? ` (en cours, ${w.jours} jours sur 7)` : ""} : dépenses du quotidien ${eur(w.total)}`;
       if (w.totalPrev != null) s += `, semaine précédente ${eur(w.totalPrev)}`;
       if (w.totalMoy != null) s += `, moyenne des 12 dernières semaines ${eur(w.totalMoy)}`;
       s += `. Détail : ${w.lines.map((l) => `${l.libelle} ${eur(l.semaine)}${l.moyenne != null ? ` (moyenne ${eur(l.moyenne)})` : ""}`).join(", ")}.\n`;
