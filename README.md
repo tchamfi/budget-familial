@@ -35,7 +35,7 @@ Un compte qui porte le prénom d'une fille est à elle, même si Finary le range
 `lib/flux.js` relie le départ et l'arrivée d'un même virement entre deux comptes de la famille : même montant, arrivée entre 1 jour avant et 4 jours après le départ. Quand plusieurs paires sont possibles, il retient la plus probable (prénom d'une fille dans le libellé, livret au nom de « MME » ou « MLLE », émetteur cité, même titulaire). Un virement relié n'est affiché qu'une fois.
 
 - Un virement d'un compte courant vers un livret, un placement ou un compte d'une fille compte dans « Mis de côté », au moment où l'argent quitte le compte courant. Un achat dans un placement déjà alimenté reste un mouvement interne.
-- Un retrait d'un livret vers un compte courant est signalé « retrait d'épargne ».
+- Un retrait d'un livret vers un compte courant est signalé « retrait d'épargne ». Il n'est pas déduit du mis de côté, qui ne compte que les versements vers l'épargne.
 - Un virement sans arrivée dans la famille dont le libellé nomme une fille (CTO saisi à la main) compte aussi dans « Mis de côté ».
 - Un virement à une autre personne compte dans les charges.
 - Deux lignes identiques sur un même livret (doublon Finary) ne comptent qu'une fois. Le site le signale sous la liste des opérations.
