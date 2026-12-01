@@ -23,7 +23,7 @@ Application de suivi budgétaire familial connectée à Airtable et alimentée p
 
 ## Onglets Finary
 
-- **Patrimoine** : patrimoine net, répartition, évolution (un relevé par semaine), patrimoine de chacun avec ou sans la maison, objectifs Finary, prêt.
+- **Patrimoine** : patrimoine net, répartition, évolution (un relevé par semaine), patrimoine de chacun avec ou sans la maison, objectifs Finary, puis le prêt immobilier et son tableau d'amortissement (voir plus bas).
 - **Budget réel** : la semaine écoulée (dimanche au samedi) comparée à la semaine d'avant et à la moyenne des 12 dernières semaines, les commerçants suivis, les plafonds Finary du mois, puis revenus et dépenses réels par mois et par catégorie.
 - **Opérations** : une semaine (dimanche au samedi), un mois, 6 ou 12 mois, avec des flèches pour passer d'une semaine ou d'un mois à l'autre. Filtres par personne et par compte. Entrées (dont salaires), quotidien, charges et mis de côté en cartes avec leur courbe, une courbe d'évolution par semaine ou par mois (sorties empilées, entrées en ligne), qui dépense (toucher un nom ouvre ses opérations), les postes en anneau, les mouvements entre comptes, le bilan par étiquette, puis toutes les opérations, filtrées par étiquette, par sous-étiquette et par libellé ou montant.
 - **Comptes** : patrimoine net et sa courbe sur 3, 6 ou 12 mois, actifs, dettes, épargne, comptes dont la synchro bancaire est en erreur, patrimoine par personne, répartition, établissements, prêt, épargne des filles, puis tous les comptes avec leur dernière mise à jour. Au-dessus de la liste, un seul anneau répartit les comptes en courants, livrets, placements et crypto : toute la famille par défaut, ou les personnes choisies. On peut en choisir plusieurs (touche pour ajouter ou retirer), avec deux raccourcis : Parents (Lionel et Ophélie, comptes communs compris) et Les filles. Un compte commun n'y compte qu'une fois.
@@ -52,6 +52,22 @@ Un compte qui porte le prénom d'une fille est à elle, même si Finary le range
 - **Mis de côté** et **Entre vos comptes** : voir plus haut.
 
 Le bilan croise ces familles avec quatre périodes : la dernière semaine, le dernier mois complet, les 6 et les 12 derniers mois complets, avec la moyenne par mois. Toucher un montant ouvre la liste filtrée sur cette période et cette étiquette. Une famille se déplie en postes (ou en salaire par personne). Quand les opérations recopiées ne couvrent pas toute la période, la colonne l'indique (« depuis le 25 oct. »).
+
+### Prêt immobilier
+
+`lib/pret.js` reconstruit le tableau d'amortissement de la Caisse d'Epargne (prêt PRIMO+ n° 5663126, tableau prévisionnel du 7 décembre 2018) : 417 833,33 € à 1,60 % sur 300 mois, 1 690,77 € par mois hors assurance, première échéance le 5 juin 2019, dernière le 5 mai 2044. Le calcul se fait au centime comme la banque. Les 300 lignes et les 25 sous-totaux annuels du PDF sont retrouvés à l'identique.
+
+`app/PretSection.js` l'affiche en bas de l'onglet Patrimoine :
+
+- Un curseur pour avancer dans le temps, mois par mois ou an par an, avec un bouton qui fait défiler le prêt jusqu'à la fin.
+- Ce qui est déjà payé et ce qui reste, au choix : capital, intérêts, capital et intérêts, ou avec l'assurance.
+- La part capital et la part intérêts de l'échéance choisie, les indemnités maximales en cas de vente à cette date et la part de la maison qui vous appartient (valeur saisie dans Finary).
+- La courbe du capital restant dû et des montants payés, qu'on fait glisser au doigt ou à la souris.
+- Le tableau par année, qui s'ouvre sur ses mensualités, et son export en CSV.
+
+L'assurance vient des prélèvements Kereis France sur le compte commun (Ophélie 51,46 €, Lionel 48,34 € par mois). Les relevés remontent à février 2026 : avant, l'assurance n'est pas comptée. Si un tarif change, mets à jour `ASSURANCES`.
+
+Finary calcule lui-même un capital restant dû sur 305 mois, plus bas que celui de la banque (304 118,92 € contre 309 506,49 € en novembre 2026, chiffre confirmé dans l'appli Caisse d'Epargne). `alignerSurBanque` remplace le chiffre de Finary dès le chargement des données : compte du prêt, dettes et patrimoine net du foyer et de chaque titulaire (selon sa part), courbe du patrimoine sur 12 mois. Chaque relevé prend la dernière échéance prélevée à sa date, donc le chiffre baisse chaque mois à la synchro qui suit le 5. `crdFinary` reproduit la formule de Finary au centime pour retirer son chiffre des points passés de la courbe. Le simulateur immobilier et l'assistant IA prennent aussi le tableau de la banque.
 
 ### Simulateur IR
 

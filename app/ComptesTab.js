@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { filleDans, FILLES } from "../lib/flux";
 import { rattacher, corrigerReleve, noteRattachements } from "../lib/comptes";
+import { PRET, etat, rangAu, aujourdHui, dateEcheance } from "../lib/pret";
 import { T, PERS, NOM_PERS, eur0, eur2, signedEur, Card, CardHead, Note, Segmented, Track, Donut, Legend, Tile, Sphere, Tag, Fresh, Gauge, Icon, HeroActions, HeroExtra, useHeroText, ReloadButton, useEtroit, SECTION_COULEUR } from "./ui";
 
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -221,7 +222,10 @@ export function ComptesTab({ finary }) {
       e.total += c.solde_eur || 0;
     }
     const maisonC = comptes.find((c) => c.type === "real-estate");
-    const pret = (d.pret || [])[0];
+    // Prêt : tableau d'amortissement de la banque (lib/pret.js), à la dernière échéance prélevée.
+    // Même date que les dettes du relevé : la dernière échéance prélevée au dernier relevé Finary.
+    const ep = etat(Math.max(1, rangAu(d.pretBanque?.releve || aujourdHui())));
+    const pret = { nom: `${PRET.banque}, prêt n° ${PRET.numero}. Détail et curseur dans l'onglet Patrimoine.`, montant_initial: PRET.montant, capital_restant: ep.crd, taux: PRET.taux, mensualite: PRET.mensualite, debut: dateEcheance(1), fin: dateEcheance(PRET.duree), interets: ep.ligne.interets, capital: ep.ligne.capital, echRestantes: ep.echRestantes };
     const filles = FILLES.map((f) => {
       const rows = comptes.filter((c) => c.owners.some((o) => o.name === f));
       return { f, rows, total: sum(rows, (c) => c.solde_eur) };
@@ -249,8 +253,8 @@ export function ComptesTab({ finary }) {
   const rembourse = pret && pret.montant_initial ? 1 - pret.capital_restant / pret.montant_initial : null;
   const now = new Date();
   const duree = pret?.debut && pret?.fin ? (now - dd(pret.debut)) / (dd(pret.fin) - dd(pret.debut)) : null;
-  const moisRestants = pret?.fin ? Math.max(0, (dd(pret.fin).getFullYear() - now.getFullYear()) * 12 + dd(pret.fin).getMonth() - now.getMonth()) : null;
-  const interets = pret ? (pret.capital_restant * (pret.taux || 0)) / 100 / 12 : null;
+  const moisRestants = pret ? pret.echRestantes : null;
+  const interets = pret ? pret.interets : null;
   const maxEtab = Math.max(1, ...v.etabs.map((e) => e.total));
   const maxFille = Math.max(1, ...v.filles.map((f) => f.total));
   const parents = ["Ophélie", "Lionel"].map((p) => v.snap.find((r) => r.personne === p)).filter(Boolean).sort((a, b) => (b.net || 0) - (a.net || 0));
@@ -441,7 +445,7 @@ export function ComptesTab({ finary }) {
                 <div role="img" aria-label={`${Math.round(duree * 100)} % de la durée du prêt écoulée`}><Track max={1} parts={[{ value: Math.max(0.01, duree), grad: [T.navy3, T.navy] }]} /></div>
                 <div style={{ display: "flex", justifyContent: "space-between" }} className="hint"><span>{moisAn(pret.debut)}</span><span>{moisAn(pret.fin)}</span></div>
                 <p style={{ margin: 0, fontSize: 13, lineHeight: "18px" }}>
-                  {Math.round(duree * 100)} % de la durée est passée et {Math.round(rembourse * 100)} % du capital est remboursé, soit {eur0(pret.montant_initial - pret.capital_restant)}. Ce mois-ci, environ {eur0(interets)} de la mensualité paient les intérêts et {eur0(pret.mensualite - interets)} le capital.
+                  {Math.round(duree * 100)} % de la durée est passée et {Math.round(rembourse * 100)} % du capital est remboursé, soit {eur0(pret.montant_initial - pret.capital_restant)}. Ce mois-ci, {eur2(interets)} de la mensualité paient les intérêts et {eur2(pret.capital)} le capital.
                 </p>
               </div>
             )}

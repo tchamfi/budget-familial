@@ -7,6 +7,8 @@ import { analyser, mouvements, totaux, libelleNoeud, HORS_QUOTIDIEN, FILLES } fr
 import { posteLabel } from "../lib/postes";
 import { famille, salaireDe, etendue, serie, nomMois } from "../lib/tags";
 import { HeroActions, useHeroText, ReloadButton, SECTION_COULEUR } from "./ui";
+import { PretSection } from "./PretSection";
+import { contextePret, alignerSurBanque } from "../lib/pret";
 import { rattacher, corrigerReleve, noteRattachements } from "../lib/comptes";
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, LineChart, XAxis, YAxis, CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell,
@@ -35,6 +37,7 @@ const frDateTime = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "—" : `${d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} à ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
 };
+const jourLong = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const daysBetween = (a, b) => Math.floor((new Date(b) - new Date(a)) / 86400000);
 
 // ─── Styles (mêmes codes visuels que BudgetApp) ────────────────────────────
@@ -71,7 +74,8 @@ export function useFinary(enabled) {
       }
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || `Erreur ${r.status}`);
-      setSt({ loading: false, error: null, data: d });
+      // Le capital restant dû du prêt vient du tableau de la banque, pas du calcul de Finary.
+      setSt({ loading: false, error: null, data: alignerSurBanque(d) });
     } catch (e) {
       setSt((s) => ({ loading: false, error: String(e.message || e), data: s.data }));
     }
@@ -267,13 +271,13 @@ export function PatrimoineTab({ finary }) {
               <>
                 <Kpi i={0} label="Patrimoine net" value={eur(v.foyer.net)} sub="Tout ce que vous possédez, moins ce que vous devez" color={C.ink} />
                 <Kpi i={1} label="Actifs bruts" value={eur(v.foyer.actifs)} sub="Avant les dettes, maison comprise" color={C.blue} />
-                <Kpi i={2} label="Dettes" value={eur(v.foyer.dettes)} sub="Capital restant du prêt immobilier" color={C.red} />
+                <Kpi i={2} label="Dettes" value={eur(v.foyer.dettes)} sub={d.pretBanque ? `Capital restant du prêt immobilier après l'échéance du ${jourLong(d.pretBanque.date)}, tableau de la banque` : "Capital restant du prêt immobilier"} color={C.red} />
               </>
             ) : (
               <>
                 <Kpi i={0} label="Patrimoine hors maison" value={eur(sum(v.people, (p) => p.netSansImmo))} sub="Patrimoine net sans la maison ni le prêt" color={C.ink} />
                 <Kpi i={1} label="Valeur de la maison" value={eur(sum(v.people, (p) => p.re))} sub="Estimation saisie dans Finary" color={C.blue} />
-                <Kpi i={2} label="Prêt restant" value={eur(sum(v.people, (p) => p.loans))} sub="Capital restant dû" color={C.red} />
+                <Kpi i={2} label="Prêt restant" value={eur(sum(v.people, (p) => p.loans))} sub={d.pretBanque ? `Après l'échéance du ${jourLong(d.pretBanque.date)}, tableau de la banque` : "Capital restant dû"} color={C.red} />
               </>
             )}
             <Kpi i={3} label="Actifs financiers" value={eur(v.foyer.actifs_financiers)} sub="Livrets, actions, fonds, fonds euros, crypto. Sans comptes courants ni immobilier" color={C.violet} />
@@ -305,7 +309,7 @@ export function PatrimoineTab({ finary }) {
           <div className="fade-up" style={CS}>
             <h3 style={{ ...H3, fontSize: 18 }}>Le patrimoine de chacun</h3>
             <p style={{ fontSize: 12, color: C.muted, marginTop: 4, marginBottom: 18 }}>
-              {withRe ? "Patrimoine net selon Finary. La maison, le prêt et le compte joint sont partagés à 50/50 entre Ophélie et toi." : "Patrimoine net sans la maison ni le prêt immobilier. Les montants des filles ne changent pas."}
+              {withRe ? "Patrimoine net selon Finary, avec le prêt du tableau de la banque. La maison, le prêt et le compte joint sont partagés à 50/50 entre Ophélie et toi." : "Patrimoine net sans la maison ni le prêt immobilier. Les montants des filles ne changent pas."}
             </p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 14 }}>
               {v.people.map((p) => {
@@ -337,10 +341,11 @@ export function PatrimoineTab({ finary }) {
             {v.rattaches && <Note>{v.rattaches}</Note>}
           </div>
 
-          <div className="grid-2col">
-            <ObjectifsCard rows={d.objectifs} />
-            <PretCard pret={(d.pret || [])[0]} syncIso={synthese(d, "derniere_synchro").texte} />
-          </div>
+          <ObjectifsCard rows={d.objectifs} />
+          <PretSection
+            maison={sum((d.comptes || []).filter((c) => c.type === "real-estate"), (c) => c.solde_eur)}
+            finaryCrd={d.pretBanque?.finary ?? null}
+          />
         </div>
       )}
     </Gate>
@@ -413,40 +418,6 @@ function ObjectifsCard({ rows = [] }) {
           );
         })}
       </div>
-    </div>
-  );
-}
-
-function PretCard({ pret, syncIso }) {
-  if (!pret) return <div className="fade-up" style={CS}><h3 style={{ ...H3, fontSize: 18 }}>Prêt immobilier</h3><Note>Aucun prêt suivi dans Finary.</Note></div>;
-  const rembourse = pret.montant_initial ? 1 - pret.capital_restant / pret.montant_initial : null;
-  const ref = syncIso ? new Date(syncIso) : new Date();
-  const fin = pret.fin ? new Date(pret.fin) : null;
-  const moisRestants = fin ? Math.max(0, (fin.getFullYear() - ref.getFullYear()) * 12 + (fin.getMonth() - ref.getMonth())) : null;
-  return (
-    <div className="fade-up" style={CS}>
-      <h3 style={{ ...H3, fontSize: 18, marginBottom: 16 }}>Prêt immobilier</h3>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: C.muted, marginBottom: 6 }}>
-        <span><b style={{ color: C.ink }}>{pct(rembourse)}</b> du capital remboursé</span>
-        <span>{eur(pret.capital_restant)} restants</span>
-      </div>
-      <Progress value={rembourse} color={C.blue} />
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 18 }}>
-        {[
-          ["Capital emprunté", eur(pret.montant_initial)],
-          ["Taux", pret.taux != null ? `${num(pret.taux, 2)} %` : "—"],
-          ["Mensualité hors assurance", money(pret.mensualite)],
-          ["Fin du prêt", fin ? `${monthLong(pret.fin.slice(0, 7))}` : "—"],
-          ["Mensualités restantes", moisRestants != null ? `${moisRestants} mois` : "—"],
-          ["Durée totale", pret.duree_mois ? `${pret.duree_mois} mois` : "—"],
-        ].map(([k, val]) => (
-          <div key={k}>
-            <div style={LBL}>{k}</div>
-            <div style={{ fontSize: 15, fontWeight: 600, marginTop: 4 }}>{val}</div>
-          </div>
-        ))}
-      </div>
-      <Note>Le nombre de mensualités restantes part de la date de fin indiquée dans Finary.</Note>
     </div>
   );
 }
@@ -895,8 +866,7 @@ export function finaryContext(d) {
     (d.objectifs || []).forEach((o) => {
       s += `Objectif « ${o.nom} » : ${eur(o.actuel)} sur ${eur(o.cible)}, statut Finary ${STATUS[o.statut]?.[0] || o.statut}.\n`;
     });
-    const p = (d.pret || [])[0];
-    if (p) s += `Prêt immobilier : capital restant ${eur(p.capital_restant)} sur ${eur(p.montant_initial)}, taux ${p.taux} %, mensualité ${eur(p.mensualite)} hors assurance, fin ${p.fin}.\n`;
+    s += contextePret();
     const bm = [...(d.budgetMois || [])].sort((a, b) => a.cle.localeCompare(b.cle));
     const cats = d.budgetCategories || [];
     const months = [...new Set(cats.map((c) => c.mois))].sort();
