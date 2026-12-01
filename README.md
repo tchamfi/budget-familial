@@ -46,7 +46,7 @@ Un compte qui porte le prénom d'une fille est à elle, même si Finary le range
 
 `lib/tags.js` donne à chaque opération une étiquette et une famille :
 
-- **Salaire** : les virements reçus de RENNER ENERGIES FRANCE (Ophélie) et de PORTAD (Lionel). Finary les range dans « Revenus » sans sous-catégorie, le site les étiquette lui-même. Pour un autre employeur, ajoute son libellé dans `SALAIRES`.
+- **Salaire** : les virements reçus de RENNER ENERGIES FRANCE (Ophélie), de PORTAD, EPSA et HIWAY (Lionel). Finary les range dans « Revenus » sans sous-catégorie, le site les étiquette lui-même. Pour un autre employeur, ajoute son libellé dans `SALAIRES`.
 - **Autres entrées** : CAF, remboursements, virements reçus de l'extérieur.
 - **Quotidien** et **Charges** : comme dans Budget réel. Une charge garde son poste (Électricité, Prêt, Abonnements et contrats...) avec la mention « charge ». Le filtre « Charges » les prend toutes, la sous-étiquette choisit un poste.
 - **Mis de côté** et **Entre vos comptes** : voir plus haut.
