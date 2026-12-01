@@ -24,12 +24,12 @@ const niceCeil = (v) => {
 const kEur = (v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} k€` : `${Math.round(v)} €`);
 
 // Couleurs des familles (palette vérifiée : écarts suffisants, y compris pour le daltonisme).
-export const COUL = { quotidien: "#2a5394", charges: "#cc7d1d", epargne: "#8e5db8", entrees: "#18a06c", salaire: "#18a06c", revenu: "#7cc8a4" };
+export const COUL = { quotidien: "#2a5394", charges: "#cc7d1d", epargne: "#8e5db8", invest: "#0f766e", entrees: "#18a06c", salaire: "#18a06c", revenu: "#7cc8a4" };
 const DONUT = [T.navy, T.navy2, T.navy3, T.navy4, T.signal, T.navy5];
 const TYPES = [["semaine", "Semaine"], ["mois", "Mois"], ["6m", "6 mois"], ["12m", "12 mois"]];
-const BILAN = ["salaire", "revenu", "quotidien", "charges", "epargne"];
-const NOM_FAM = { salaire: "Salaires", revenu: "Autres entrées", quotidien: "Quotidien", charges: "Charges", epargne: "Mis de côté" };
-const DETAIL_FAM = { salaire: "virements de RENNER ENERGIES, PORTAD, EPSA et HIWAY", revenu: "CAF, remboursements, virements reçus", quotidien: "courses, carburant, loisirs, santé", charges: "prêt, impôts, factures, abonnements, frais", epargne: "livrets, placements, épargne des filles" };
+const BILAN = ["salaire", "revenu", "quotidien", "charges", "epargne", "invest"];
+const NOM_FAM = { salaire: "Salaires", revenu: "Autres entrées", quotidien: "Quotidien", charges: "Charges", epargne: "Mis de côté", invest: "Investissements" };
+const DETAIL_FAM = { salaire: "virements de RENNER ENERGIES, PORTAD, EPSA et HIWAY", revenu: "CAF, remboursements, virements reçus", quotidien: "courses, carburant, loisirs, santé", charges: "prêt, impôts, factures, abonnements, frais", epargne: "livrets, épargne des filles", invest: "Trade Republic, Linxea, crypto" };
 
 // Nom lisible d'un compte, avec son titulaire quand deux comptes portent le même nom.
 function nomCompte(t) {
