@@ -29,7 +29,7 @@ const DONUT = [T.navy, T.navy2, T.navy3, T.navy4, T.signal, T.navy5];
 const TYPES = [["semaine", "Semaine"], ["mois", "Mois"], ["6m", "6 mois"], ["12m", "12 mois"]];
 const BILAN = ["salaire", "revenu", "quotidien", "charges", "epargne"];
 const NOM_FAM = { salaire: "Salaires", revenu: "Autres entrées", quotidien: "Quotidien", charges: "Charges", epargne: "Mis de côté" };
-const DETAIL_FAM = { salaire: "virements de RENNER ENERGIES et PORTAD", revenu: "CAF, remboursements, virements reçus", quotidien: "courses, carburant, loisirs, santé", charges: "prêt, impôts, factures, abonnements, frais", epargne: "livrets, placements, épargne des filles" };
+const DETAIL_FAM = { salaire: "virements de RENNER ENERGIES, PORTAD, EPSA et HIWAY", revenu: "CAF, remboursements, virements reçus", quotidien: "courses, carburant, loisirs, santé", charges: "prêt, impôts, factures, abonnements, frais", epargne: "livrets, placements, épargne des filles" };
 
 // Nom lisible d'un compte, avec son titulaire quand deux comptes portent le même nom.
 function nomCompte(t) {
@@ -768,7 +768,7 @@ export function OperationsTab({ finary }) {
           })}
         </div>
         <Note>
-          Semaine du dimanche au samedi, mois complets. Les salaires sont les virements de RENNER ENERGIES FRANCE (Ophélie) et de PORTAD (Lionel). Les autres entrées comptent la CAF, les remboursements et les virements reçus de l'extérieur. Mis de côté : ce qui part des comptes courants vers les livrets, les placements et l'épargne des filles, moins ce qui en revient.
+          Semaine du dimanche au samedi, mois complets. Les salaires sont les virements de RENNER ENERGIES FRANCE (Ophélie) et de PORTAD, EPSA et HIWAY (Lionel). Les autres entrées comptent la CAF, les remboursements et les virements reçus de l'extérieur. Mis de côté : ce qui part des comptes courants vers les livrets, les placements et l'épargne des filles, moins ce qui en revient.
           {colonnes.some((c) => c.cv.partiel) ? ` Les opérations sont recopiées depuis le ${jourMois(e.debut)} ${e.debut.slice(0, 4)} : les colonnes plus longues se complètent au fil des semaines.` : ""}
         </Note>
       </Card>

@@ -938,7 +938,7 @@ export function finaryContext(d) {
       const e = etendue(A.rows);
       const mois = serie(A.rows, e, "mois");
       if (mois.length) {
-        s += `BILAN PAR MOIS ET PAR ÉTIQUETTE (opérations recopiées depuis le ${dayLong(e.debut)} ; salaires = virements de RENNER ENERGIES FRANCE pour Ophélie et de PORTAD pour Lionel ; charges = prêt, impôts, factures, abonnements, frais ; mis de côté = vers les livrets, placements et l'épargne des filles, net des retraits) : `;
+        s += `BILAN PAR MOIS ET PAR ÉTIQUETTE (opérations recopiées depuis le ${dayLong(e.debut)} ; salaires = virements de RENNER ENERGIES FRANCE pour Ophélie et de PORTAD, EPSA et HIWAY pour Lionel ; charges = prêt, impôts, factures, abonnements, frais ; mis de côté = vers les livrets, placements et l'épargne des filles, net des retraits) : `;
         s += mois.map((m) => `${nomMois(m.cle)} ${m.cle.slice(0, 4)}${m.enCours ? " (en cours)" : ""}${m.partiel ? " (partiel)" : ""} : salaires ${eur(m.salaire)}, autres entrées ${eur(m.revenu)}, quotidien ${eur(m.quotidien)}, charges ${eur(m.charges)}, mis de côté ${eur(m.epargne)}`).join(" | ") + ".\n";
       }
     }
