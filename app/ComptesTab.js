@@ -192,6 +192,8 @@ export function ComptesTab({ finary }) {
   const [sel, setSel] = useState([]);
   const [q, setQ] = useState("");
   const [ouverts, setOuverts] = useState(() => new Set());
+  // Groupes par type (Compte courant, Livret, Placement...) : fermés par défaut.
+  const [groupesOuverts, setGroupesOuverts] = useState(() => new Set());
   const [lignes, setLignes] = useState(false);
   const etroit = useEtroit();
   const syncIso = (d?.synthese || []).find((r) => r.cle === "derniere_synchro")?.texte;
@@ -509,12 +511,20 @@ export function ComptesTab({ finary }) {
             const rows = v.comptes.filter((c) => types.split("|").includes(c.type) && filtre(c)).sort((a, b) => Math.abs(b.solde_eur) - Math.abs(a.solde_eur));
             if (!rows.length) return null;
             const total = sum(rows, (c) => (c.type === "loan" || c.type === "credit" ? -Math.abs(c.solde_eur) : c.solde_eur));
+            const groupeOuvert = groupesOuverts.has(label) || needle;
             const open = ouverts.has(label) || needle;
             const shown = open ? rows : rows.slice(0, 5);
+            const basculer = () => setGroupesOuverts((s) => { const n = new Set(s); if (n.has(label)) n.delete(label); else n.add(label); return n; });
             return (
               <div key={label} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div className="grp-head"><span>{label} · {rows.length}</span><span className="mono">{eur0(total)}</span></div>
-                {shown.map((c) => {
+                <button type="button" className="grp-head" aria-expanded={groupeOuvert} onClick={basculer} style={{ width: "100%", border: "none", cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}>
+                  <span>{label} · {rows.length}</span>
+                  <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span className="mono">{eur0(total)}</span>
+                    <span aria-hidden="true" style={{ display: "inline-flex", transition: "transform .2s", transform: groupeOuvert ? "none" : "rotate(-90deg)" }}><Icon name="chevron" size={18} color="#fff" stroke={2.4} /></span>
+                  </span>
+                </button>
+                {groupeOuvert && shown.map((c) => {
                   const [etat, txt] = fraicheur(c, syncIso);
                   const dette = c.type === "loan" || c.type === "credit";
                   const p = c.fille || c.personne;
@@ -533,7 +543,7 @@ export function ComptesTab({ finary }) {
                     </div>
                   );
                 })}
-                {!open && rows.length > 5 && (
+                {groupeOuvert && !open && rows.length > 5 && (
                   <button type="button" className="more-btn left" onClick={() => setOuverts((s) => new Set([...s, label]))}>Afficher les {rows.length - 5} autres</button>
                 )}
               </div>

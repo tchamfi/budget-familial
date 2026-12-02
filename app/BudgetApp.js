@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { BarChart, Bar, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { SimulateurIR } from "./SimulateurIR";
-import { useFinary, PatrimoineTab, BudgetReelTab, finaryContext } from "./FinaryTabs";
+import { useFinary, PatrimoineTab, BudgetReelTab, PretImmobilier, finaryContext } from "./FinaryTabs";
 import { OperationsTab } from "./OperationsTab";
 import { ComptesTab } from "./ComptesTab";
 import { HeroCtx } from "./ui";
@@ -609,7 +609,7 @@ export default function BudgetApp(){
     {tab==="placements"&&<FinaryGate finary={finary}><ComptesTab finary={finary}/></FinaryGate>}
     {tab==="impots"&&<div className="fade-up"><SimulateurIR/></div>}
     {tab==="assistant"&&<div className="fade-up card"><AIAssistant finaryData={finary.data}/></div>}
-    {tab==="immobilier"&&<div className="fade-up card"><SimulateurImmobilier/></div>}
+    {tab==="immobilier"&&<div className="fade-up card"><SimulateurImmobilier pretSection={<FinaryGate finary={finary}><PretImmobilier finary={finary}/></FinaryGate>}/></div>}
     <div style={{textAlign:"center",padding:"40px 0 0",color:"#8392a8",fontSize:11}}>Budget familial Tchamfong · {new Date().getFullYear()}</div>
     </main>
   </div>
@@ -705,7 +705,7 @@ function calcCapacite(mensualite, tauxAnnuel, dureeAns, tauxAssurance = 0) {
   return mensualite / (facteur + tauxAssurance / 100 / 12);
 }
 
-function SimulateurImmobilier() {
+function SimulateurImmobilier({ pretSection = null }) {
   // Prêt actuel : tableau d'amortissement de la banque (lib/pret.js), à la dernière échéance prélevée.
   const pret = useMemo(() => {
     const e = etat(Math.max(1, rangAu(aujourdHui())));
@@ -780,7 +780,7 @@ function SimulateurImmobilier() {
         <span style={styles.badge(r.endett <= 25 ? '#d1fae5' : r.endett <= 35 ? '#fef3c7' : '#fee2e2', r.endett <= 25 ? '#065f46' : r.endett <= 35 ? '#92400e' : '#991b1b')}>Endettement {r.endett.toFixed(1)}%</span>
       </div>
       <div style={styles.tabs}>
-        {[{ id: 'simulation', label: '📊 Simulation' }, { id: 'scenarios', label: '⚖️ Scénarios' }, { id: 'transactions', label: '🔍 Transactions DVF' }, { id: 'marche', label: '🔍 Marché & Annonces' }].map(t => (
+        {[{ id: 'simulation', label: '📊 Simulation' }, { id: 'scenarios', label: '⚖️ Scénarios' }, { id: 'transactions', label: '🔍 Transactions DVF' }, { id: 'marche', label: '🔍 Marché & Annonces' }, { id: 'pret', label: '🏦 Remboursement du prêt' }].map(t => (
           <button key={t.id} onClick={() => setActiveTab(t.id)} style={activeTab === t.id ? styles.tabActive : styles.tab}>{t.label}</button>
         ))}
       </div>
@@ -937,6 +937,8 @@ function SimulateurImmobilier() {
       {activeTab === 'transactions' && <RechercheRueDVF styles={styles}/>}
 
       {activeTab === 'marche' && <MarcheImmobilier r={r} surfaceMin={surfaceMin} nbChambres={nbChambres} styles={styles}/>}
+
+      {activeTab === 'pret' && pretSection}
 
       <div style={styles.footer}>Simulation indicative • Taux saisi par toi, repères {TAUX_REPERE_DATE} (moyennes hors assurance) • Règles HCSF : 35 % assurance comprise, 25 ans max • Frais de notaire estimés à 8 %, hors frais de garantie et de dossier</div>
     </div>
