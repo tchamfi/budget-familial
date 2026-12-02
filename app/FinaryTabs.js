@@ -342,13 +342,20 @@ export function PatrimoineTab({ finary }) {
           </div>
 
           <ObjectifsCard rows={d.objectifs} />
-          <PretSection
-            maison={sum((d.comptes || []).filter((c) => c.type === "real-estate"), (c) => c.solde_eur)}
-            finaryCrd={d.pretBanque?.finary ?? null}
-          />
         </div>
       )}
     </Gate>
+  );
+}
+
+// Prêt immobilier, rangé dans l'onglet Immobilier : la maison et le capital restant viennent des comptes Finary.
+export function PretImmobilier({ finary }) {
+  const d = finary.data;
+  return (
+    <PretSection
+      maison={sum((d.comptes || []).filter((c) => c.type === "real-estate"), (c) => c.solde_eur)}
+      finaryCrd={d.pretBanque?.finary ?? null}
+    />
   );
 }
 

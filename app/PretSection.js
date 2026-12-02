@@ -445,6 +445,8 @@ function TableauAnnees({ n, auj, vue, onPick }) {
   const anneeDe = (k) => tableau()[k - 1].mois.slice(0, 4);
   const [ouverte, setOuverte] = useState(() => anneeDe(n));
   const [suivre, setSuivre] = useState(true);
+  // Le tableau complet est replié par défaut : on l'ouvre à la demande.
+  const [ouvert, setOuvert] = useState(false);
   const anneeN = anneeDe(n);
   // L'année du curseur s'ouvre d'elle-même tant qu'on n'a pas ouvert une autre année à la main.
   useEffect(() => {
@@ -470,15 +472,21 @@ function TableauAnnees({ n, auj, vue, onPick }) {
   return (
     <section className="card fade-up pret-tableau" aria-labelledby="pret-tab-titre">
       <div className="pret-head">
-        <div style={{ minWidth: 0 }}>
-          <h2 className="card-title" id="pret-tab-titre">Tableau d'amortissement</h2>
-          <p className="card-sub">Une ligne par année. Ouvre une année pour voir ses mensualités, choisis-en une pour y placer le curseur.</p>
-        </div>
-        <button type="button" className="more-btn pret-csv" onClick={telecharger}>
-          <Icon name="down" size={16} color="currentColor" />Télécharger le tableau
+        <button type="button" className="pret-repli" aria-expanded={ouvert} aria-controls="pret-tab-zone" onClick={() => setOuvert((o) => !o)}>
+          <span style={{ minWidth: 0 }}>
+            <span className="card-title" id="pret-tab-titre" style={{ display: "block" }}>Tableau d'amortissement</span>
+            <span className="card-sub" style={{ display: "block" }}>{ouvert ? "Une ligne par année. Ouvre une année pour voir ses mensualités, choisis-en une pour y placer le curseur." : "Touche la flèche pour afficher le tableau, année par année."}</span>
+          </span>
+          <span className={`pret-chev ${ouvert ? "on" : ""}`} aria-hidden="true"><Icon name="chevron" size={20} color="currentColor" stroke={2.2} /></span>
         </button>
+        {ouvert && (
+          <button type="button" className="more-btn pret-csv" onClick={telecharger}>
+            <Icon name="down" size={16} color="currentColor" />Télécharger le tableau
+          </button>
+        )}
       </div>
-      <div className="pret-tab">
+      {ouvert && <>
+      <div id="pret-tab-zone" className="pret-tab">
         <div className={`pret-tr pret-th ${avecAss ? "ass" : ""}`} aria-hidden="true">
           <span>Année</span>
           <span className="pret-c-bar">Répartition</span>
@@ -565,6 +573,7 @@ function TableauAnnees({ n, auj, vue, onPick }) {
       <p className="note">
         Montants de la banque, hors assurance sauf colonne Assurance. {avecAss ? `Assurance : relevés connus à partir de ${moisLong(ASSURANCE_CONNUE_DEPUIS)}, tarif actuel ensuite (* année incomplète).` : "Choisis « Avec assurance » pour ajouter la colonne Assurance."} Le fichier téléchargé s'ouvre dans Excel ou Numbers.
       </p>
+      </>}
     </section>
   );
 }
@@ -621,6 +630,9 @@ const CSS = `
 .pret-courbe-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;}
 .pret-svg{width:100%;height:auto;display:block;user-select:none;-webkit-user-select:none;}
 .pret-tableau{gap:16px;}
+.pret-repli{display:flex;justify-content:space-between;align-items:center;gap:12px;flex:1;min-width:0;padding:0;border:none;background:none;text-align:left;cursor:pointer;color:inherit;font:inherit;}
+.pret-chev{display:inline-flex;flex:0 0 auto;transition:transform .2s;transform:rotate(-90deg);}
+.pret-chev.on{transform:none;}
 .pret-csv{display:inline-flex;align-items:center;gap:6px;}
 .pret-tab{display:flex;flex-direction:column;}
 .pret-tr{display:grid;grid-template-columns:minmax(92px,1.1fr) minmax(90px,1.6fr) repeat(2,minmax(0,1fr)) minmax(0,1.2fr) 24px;gap:10px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:none;padding:10px 12px;}
