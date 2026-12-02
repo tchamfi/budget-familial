@@ -851,7 +851,6 @@ function SimulateurImmobilier() {
                 {vendMaison && <FormField label="Prix de vente estimé" hint="72m² Carrez + 35m² niv.0 • Plateau Fontenay" suffix="€"><NumInput value={prixVente} onChange={setPrixVente}/></FormField>}
               </div>
             </Card>
-            {vendMaison && <EstimationBienDVF prixVente={prixVente} onPrixChange={setPrixVente}/>}
             <Card title="📈 Paramètres du prêt">
               <div className="form-grid" style={styles.formGrid}>
                 <FormField label="Apport personnel (hors vente)" hint="PEE Ophélie, épargne…" suffix="€"><NumInput value={apportPerso} onChange={setApportPerso}/></FormField>
@@ -936,7 +935,7 @@ function SimulateurImmobilier() {
 
       {activeTab === 'transactions' && <RechercheRueDVF styles={styles}/>}
 
-      {activeTab === 'marche' && <MarcheImmobilier r={r} surfaceMin={surfaceMin} nbChambres={nbChambres} styles={styles}/>}
+      {activeTab === 'marche' && <MarcheImmobilier r={r} surfaceMin={surfaceMin} nbChambres={nbChambres} styles={styles} prixVente={vendMaison ? prixVente : 0}/>}
 
       <div style={styles.footer}>Simulation indicative • Taux saisi par toi, repères {TAUX_REPERE_DATE} (moyennes hors assurance) • Règles HCSF : 35 % assurance comprise, 25 ans max • Frais de notaire estimés à 8 %, hors frais de garantie et de dossier</div>
     </div>
@@ -1708,7 +1707,15 @@ function MarcheAnnonces() {
 }
 
 // ─── COMPOSANT MARCHÉ (onglet interne simulateur) ─────────────────────────
-function MarcheImmobilier({ r, surfaceMin, nbChambres, styles }) {
+// Surface de la maison à vendre, pondérée comme l'ancienne estimation : 72 m² Carrez + 35 m² niv.0 à 60 %.
+const SURFACE_VENTE = 72 + 35 * 0.6;
+
+function MarcheImmobilier({ r, surfaceMin, nbChambres, styles, prixVente = 0 }) {
+  // Médiane DVF de la commune du bien à vendre (Fontenay-sous-Bois, 94033).
+  const [dvfVente, setDvfVente] = useState(null);
+  useEffect(() => {
+    fetch('/api/dvf?mode=stats&commune=94033').then(x => x.json()).then(setDvfVente).catch(() => {});
+  }, []);
   const [communeInput, setCommuneInput] = useState('Fontenay-sous-Bois');
   const [communeSuggestions, setCommuneSuggestions] = useState([]);
   const [communeSelectee, setCommuneSelectee] = useState({ code: '94033', nom: 'Fontenay-sous-Bois', cp: '94120', dept: '94' });
@@ -1798,6 +1805,17 @@ function MarcheImmobilier({ r, surfaceMin, nbChambres, styles }) {
           </div>
         </div>
 
+        {/* Ta maison à vendre, comparée à la médiane DVF de sa commune */}
+        {dvfVente?.prix_m2_median && prixVente > 0 && (() => {
+          const pm2 = Math.round(prixVente / SURFACE_VENTE);
+          const ecart = Math.round((pm2 / dvfVente.prix_m2_median - 1) * 100);
+          return (
+            <div style={{ marginTop: 12, fontSize: 13, color: '#4b5b72' }}>
+              🏠 Ta maison (Fontenay-sous-Bois) : <strong>{pm2.toLocaleString('fr-FR')} €/m²</strong> contre <strong>{dvfVente.prix_m2_median.toLocaleString('fr-FR')} €/m²</strong> de médiane DVF, soit {ecart > 0 ? '+' : ''}{ecart} %. Base : {Math.round(SURFACE_VENTE)} m² pondérés.
+            </div>
+          );
+        })()}
+
         {/* Indicateur DVF */}
         {prixM2 && (
           <div style={{ marginTop: 12, display: 'flex', gap: 16, padding: '10px 14px', background: '#f9f5ee', borderRadius: 10, fontSize: 13, flexWrap: 'wrap' }}>
@@ -1833,238 +1851,6 @@ function MarcheImmobilier({ r, surfaceMin, nbChambres, styles }) {
 }
 
 
-
-// ─── COMPOSANT ESTIMATION DVF DU BIEN ────────────────────────────────────────
-function EstimationBienDVF({ prixVente, onPrixChange }) {
-  const [dvfData, setDvfData]       = useState(null);
-  const [loading, setLoading]       = useState(false);
-  const [surfaceCarrez, setSurfaceCarrez] = useState(72);
-  const [surfaceNiv0, setSurfaceNiv0]    = useState(35);
-  const [terrain, setTerrain]       = useState(0);      // m² terrain
-  const [travaux, setTravaux]       = useState(0);      // € travaux estimés
-  const [anneeConst, setAnneeConst] = useState(1970);   // année construction
-  const [etat, setEtat]             = useState('bon');  // etat du bien
-  const [communeInput, setCommuneInput] = useState('Fontenay-sous-Bois');
-  const [communeCode, setCommuneCode]   = useState('94033');
-  const [communeSugg, setCommuneSugg]   = useState([]);
-  const [showSugg, setShowSugg]         = useState(false);
-  const sugTimer = useRef(null);
-
-  useEffect(() => {
-    setLoading(true);
-    fetch(`/api/dvf?mode=stats&commune=${communeCode}`)
-      .then(r => r.json())
-      .then(d => { setDvfData(d); setLoading(false); })
-      .catch(() => setLoading(false));
-  }, [communeCode]);
-
-  const rechercherCommune = (val) => {
-    setCommuneInput(val);
-    clearTimeout(sugTimer.current);
-    if (val.length < 2) { setCommuneSugg([]); setShowSugg(false); return; }
-    sugTimer.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(val)}&fields=code,nom,codesPostaux,departement&limit=6&boost=population`);
-        const data = await res.json();
-        setCommuneSugg(data || []); setShowSugg(true);
-      } catch {}
-    }, 250);
-  };
-
-  const choisirCommune = (c) => {
-    setCommuneCode(c.code);
-    setCommuneInput(`${c.nom} (${c.codesPostaux?.[0] || ''})`);
-    setCommuneSugg([]); setShowSugg(false);
-  };
-
-  const surfacePonderee = surfaceCarrez + surfaceNiv0 * 0.6;
-  const prixM2 = dvfData?.prix_m2_median;
-
-  // Coefficient d'état
-  const coefEtat = { 'excellent': 1.08, 'bon': 1.0, 'moyen': 0.92, 'travaux': 0.82 }[etat] || 1.0;
-  // Coefficient ancienneté (légère décote pour très ancien)
-  const age = new Date().getFullYear() - anneeConst;
-  const coefAge = age < 10 ? 1.05 : age < 30 ? 1.0 : age < 60 ? 0.97 : 0.94;
-  // Bonus terrain (si > 100m², légère plus-value ~500€/m² au-delà de 100m²)
-  const bonusTerrain = terrain > 100 ? Math.round((terrain - 100) * 350) : 0;
-
-  const coefTotal = coefEtat * coefAge;
-  const estimBasse    = prixM2 ? Math.round((prixM2 * 0.90 * coefTotal * surfacePonderee + bonusTerrain - travaux) / 1000) * 1000 : null;
-  const estimCentrale = prixM2 ? Math.round((prixM2 * coefTotal * surfacePonderee + bonusTerrain - travaux * 0.5) / 1000) * 1000 : null;
-  const estimHaute    = prixM2 ? Math.round((prixM2 * 1.10 * coefTotal * surfacePonderee + bonusTerrain) / 1000) * 1000 : null;
-
-  const ecart = estimCentrale && prixVente ? Math.round(((prixVente - estimCentrale) / estimCentrale) * 100) : null;
-  const ecartColor = ecart === null ? '#8392a8' : Math.abs(ecart) <= 10 ? '#16a34a' : ecart > 10 ? '#7c3aed' : '#dc2626';
-  const ecartLabel  = ecart === null ? '—' : Math.abs(ecart) <= 10 ? '✅ Cohérent' : ecart > 10 ? '⬆️ Au-dessus du marché' : '⬇️ En dessous';
-
-  // Indicateur de liquidité (temps de vente estimé basé sur écart marché)
-  const liquidite = ecart === null ? null : ecart < -5 ? { label: 'Vente rapide', color: '#16a34a', icon: '🔥' } : ecart <= 5 ? { label: 'Vente normale', color: '#0369a1', icon: '✅' } : ecart <= 15 ? { label: 'Vente lente', color: '#f59e0b', icon: '⏳' } : { label: 'Difficile à vendre', color: '#dc2626', icon: '⚠️' };
-
-  const iS = { padding: '8px 12px', border: '1px solid #bae6fd', borderRadius: 8, fontSize: 13, width: '100%', background: '#fff', textAlign: 'right', fontFamily: "'Manrope',sans-serif", color: '#1e3a5f' };
-  const lS = { fontSize: 10, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: 5 };
-
-  return (
-    <div className="dvf-box" style={{ background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)', border: '1.5px solid #7dd3fc', borderRadius: 18, padding: 24, marginTop: 0 }}>
-
-      {/* En-tête */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
-        <div>
-          <div style={{ fontSize: 16, fontWeight: 700, color: '#0369a1', display: 'flex', alignItems: 'center', gap: 8 }}>
-            📊 Estimation DVF de votre bien
-            {loading && <span style={{ fontSize: 11, background: '#bae6fd', color: '#0369a1', padding: '2px 8px', borderRadius: 6 }}>⏳ Chargement…</span>}
-          </div>
-          <div style={{ fontSize: 12, color: '#38bdf8', marginTop: 4 }}>{dvfData?.nb_transactions ? `Médiane de ${dvfData.nb_transactions} ventes de maisons, ${dvfData.periode} · Source DVF` : 'Basé sur les ventes réelles DVF · Mise à jour semestrielle'}</div>
-        </div>
-        {estimCentrale && (
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: 11, color: '#38bdf8', textTransform: 'uppercase', fontWeight: 600 }}>Estimation centrale</div>
-            <div style={{ fontSize: 26, fontWeight: 800, color: '#0369a1', fontFamily: "'Manrope',sans-serif", fontWeight: 800 }}>{estimCentrale.toLocaleString('fr-FR')} €</div>
-          </div>
-        )}
-      </div>
-
-      {/* Grille paramètres */}
-      <div className="imm-params" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr)) minmax(0,1.5fr)', gap: 12, marginBottom: 16 }}>
-
-        {/* Commune */}
-        <div style={{ gridColumn: 'span 2', position: 'relative' }}>
-          <label style={lS}>Commune</label>
-          <input type="text" value={communeInput} onChange={e => rechercherCommune(e.target.value)}
-            onBlur={() => setTimeout(() => setShowSugg(false), 150)}
-            onFocus={() => communeSugg.length > 0 && setShowSugg(true)}
-            style={{ ...iS, textAlign: 'left' }} placeholder="Fontenay-sous-Bois…"/>
-          {showSugg && communeSugg.length > 0 && (
-            <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 100, background: '#fff', border: '1px solid #bae6fd', borderRadius: 10, boxShadow: '0 8px 24px rgba(3,105,161,0.12)', marginTop: 4, overflow: 'hidden' }}>
-              {communeSugg.map((c, i) => (
-                <div key={c.code} onMouseDown={() => choisirCommune(c)}
-                  style={{ padding: '9px 14px', cursor: 'pointer', fontSize: 13, borderBottom: i < communeSugg.length - 1 ? '1px solid #f0f9ff' : 'none', display: 'flex', justifyContent: 'space-between' }}
-                  onMouseEnter={e => e.currentTarget.style.background = '#f0f9ff'}
-                  onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
-                  <span style={{ fontWeight: 600, color: '#0369a1' }}>{c.nom}</span>
-                  <span style={{ fontSize: 11, color: '#7dd3fc' }}>{c.codesPostaux?.[0]}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div>
-          <label style={lS}>Surface Carrez (m²)</label>
-          <input type="number" value={surfaceCarrez} onChange={e => setSurfaceCarrez(+e.target.value)} style={iS}/>
-        </div>
-        <div>
-          <label style={lS}>Niv.0 / sous-sol (m²)</label>
-          <input type="number" value={surfaceNiv0} onChange={e => setSurfaceNiv0(+e.target.value)} style={iS}/>
-        </div>
-        <div>
-          <label style={lS}>Surface pondérée</label>
-          <div style={{ ...iS, background: '#bae6fd', color: '#0369a1', fontWeight: 700, cursor: 'default' }}>{Math.round(surfacePonderee)} m²</div>
-        </div>
-
-        <div>
-          <label style={lS}>Terrain (m²)</label>
-          <input type="number" value={terrain} onChange={e => setTerrain(+e.target.value)} style={iS} placeholder="0"/>
-        </div>
-        <div>
-          <label style={lS}>Année construction</label>
-          <input type="number" value={anneeConst} onChange={e => setAnneeConst(+e.target.value)} style={iS}/>
-        </div>
-        <div>
-          <label style={lS}>État du bien</label>
-          <select value={etat} onChange={e => setEtat(e.target.value)} style={{ ...iS, textAlign: 'left', cursor: 'pointer' }}>
-            <option value="excellent">Excellent (+8%)</option>
-            <option value="bon">Bon état (réf.)</option>
-            <option value="moyen">Moyen (−8%)</option>
-            <option value="travaux">Gros travaux (−18%)</option>
-          </select>
-        </div>
-        <div>
-          <label style={lS}>Travaux estimés (€)</label>
-          <input type="number" value={travaux} onChange={e => setTravaux(+e.target.value)} style={iS} placeholder="0"/>
-        </div>
-        <div>
-          <label style={lS}>Prix/m² DVF médian</label>
-          <div style={{ ...iS, background: '#bae6fd', color: '#0369a1', fontWeight: 700, cursor: 'default' }}>
-            {prixM2 ? `${prixM2.toLocaleString('fr-FR')} €` : '—'}
-          </div>
-        </div>
-      </div>
-
-      {/* Barre de fourchette visuelle */}
-      {estimCentrale && estimBasse && estimHaute && (
-        <div style={{ marginBottom: 16 }}>
-          <div className="dvf-fourchette" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 8, marginBottom: 8 }}>
-            <div style={{ background: '#fff', border: '1px solid #bae6fd', borderRadius: 12, padding: '12px 16px' }}>
-              <div style={{ fontSize: 10, color: '#38bdf8', textTransform: 'uppercase', fontWeight: 700, marginBottom: 4 }}>Basse (−10%)</div>
-              <div style={{ fontSize: 20, fontWeight: 700, color: '#0369a1' }}>{estimBasse.toLocaleString('fr-FR')} €</div>
-              <div style={{ fontSize: 11, color: '#7dd3fc', marginTop: 2 }}>{Math.round(estimBasse / surfacePonderee).toLocaleString('fr-FR')} €/m²</div>
-            </div>
-            <div style={{ background: '#0369a1', borderRadius: 12, padding: '12px 16px', textAlign: 'center', boxShadow: '0 4px 20px rgba(3,105,161,0.25)' }}>
-              <div style={{ fontSize: 10, color: '#bae6fd', textTransform: 'uppercase', fontWeight: 700, marginBottom: 4 }}>Estimation centrale</div>
-              <div style={{ fontSize: 26, fontWeight: 800, color: '#fff', fontFamily: "'Manrope',sans-serif", fontWeight: 800 }}>{estimCentrale.toLocaleString('fr-FR')} €</div>
-              <div style={{ fontSize: 12, color: '#7dd3fc', marginTop: 2 }}>{Math.round(estimCentrale / surfacePonderee).toLocaleString('fr-FR')} €/m² pondéré</div>
-              {(bonusTerrain > 0 || travaux > 0) && (
-                <div style={{ fontSize: 10, color: '#bae6fd', marginTop: 4 }}>
-                  {bonusTerrain > 0 ? `+${bonusTerrain.toLocaleString('fr-FR')}€ terrain` : ''}
-                  {bonusTerrain > 0 && travaux > 0 ? ' · ' : ''}
-                  {travaux > 0 ? `−${Math.round(travaux * 0.5).toLocaleString('fr-FR')}€ travaux` : ''}
-                </div>
-              )}
-            </div>
-            <div style={{ background: '#fff', border: '1px solid #bae6fd', borderRadius: 12, padding: '12px 16px', textAlign: 'right' }}>
-              <div style={{ fontSize: 10, color: '#38bdf8', textTransform: 'uppercase', fontWeight: 700, marginBottom: 4 }}>Haute (+10%)</div>
-              <div style={{ fontSize: 20, fontWeight: 700, color: '#0369a1' }}>{estimHaute.toLocaleString('fr-FR')} €</div>
-              <div style={{ fontSize: 11, color: '#7dd3fc', marginTop: 2 }}>{Math.round(estimHaute / surfacePonderee).toLocaleString('fr-FR')} €/m²</div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Ligne comparaison + actions */}
-      {estimCentrale && (
-        <div className="dvf-compare" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 10, alignItems: 'center' }}>
-          <div style={{ background: '#fff', border: '1px solid #bae6fd', borderRadius: 10, padding: '12px 14px' }}>
-            <div style={{ fontSize: 10, color: '#38bdf8', textTransform: 'uppercase', fontWeight: 700, marginBottom: 3 }}>Prix saisi</div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: '#1e3a5f' }}>{prixVente.toLocaleString('fr-FR')} €</div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: ecartColor, marginTop: 2 }}>
-              {ecart !== null ? (ecart > 0 ? `+${ecart}%` : `${ecart}%`) : ''} vs DVF
-            </div>
-          </div>
-          <div style={{ background: '#fff', border: '1px solid #bae6fd', borderRadius: 10, padding: '12px 14px' }}>
-            <div style={{ fontSize: 10, color: '#38bdf8', textTransform: 'uppercase', fontWeight: 700, marginBottom: 3 }}>Positionnement</div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: ecartColor }}>{ecartLabel}</div>
-            <div style={{ fontSize: 11, color: '#7dd3fc', marginTop: 2 }}>Fourchette ±10% autour DVF</div>
-          </div>
-          {liquidite && (
-            <div style={{ background: '#fff', border: '1px solid #bae6fd', borderRadius: 10, padding: '12px 14px' }}>
-              <div style={{ fontSize: 10, color: '#38bdf8', textTransform: 'uppercase', fontWeight: 700, marginBottom: 3 }}>Liquidité estimée</div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: liquidite.color }}>{liquidite.icon} {liquidite.label}</div>
-              <div style={{ fontSize: 11, color: '#7dd3fc', marginTop: 2 }}>Basé sur positionnement prix</div>
-            </div>
-          )}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <button onClick={() => onPrixChange(estimCentrale)}
-              style={{ padding: '10px 16px', background: '#0369a1', color: '#fff', border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' }}>
-              📌 Utiliser {estimCentrale.toLocaleString('fr-FR')} €
-            </button>
-            {estimBasse && (
-              <button onClick={() => onPrixChange(estimBasse)}
-                style={{ padding: '8px 16px', background: '#fff', color: '#0369a1', border: '1px solid #bae6fd', borderRadius: 10, cursor: 'pointer', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                Prudent : {estimBasse.toLocaleString('fr-FR')} €
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div style={{ marginTop: 14, fontSize: 10, color: '#38bdf8', lineHeight: 1.5 }}>
-        ⚠️ Prix nets vendeur (hors frais agence et notaire). Niv.0 pondéré à 60% du Carrez. Coefficients état et ancienneté appliqués. Pour une estimation précise, consulter 2-3 agences locales.
-        {coefEtat !== 1 && <span> · Coef. état : {coefEtat >= 1 ? '+' : ''}{Math.round((coefEtat - 1) * 100)}%</span>}
-        {coefAge !== 1 && <span> · Coef. ancienneté : {coefAge >= 1 ? '+' : ''}{Math.round((coefAge - 1) * 100)}%</span>}
-      </div>
-    </div>
-  );
-}
 
 // ─── STYLES ─────────────────────────────────────────────────────────────────
 
