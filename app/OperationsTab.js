@@ -524,19 +524,24 @@ export function OperationsTab({ finary }) {
   const comparer = (a, b) => (b > 0 ? pctTxt(a / b - 1) : null);
   const libPrec = type === "semaine" ? "la semaine d'avant" : P?.enCours ? `au même jour de ${precedente ? nomMois(precedente.cle) : "le mois d'avant"}` : "le mois d'avant";
 
+  // Choix de la durée et de la période. Affiché en haut de l'onglet et répété au-dessus de la liste.
+  const controlePeriode = (sombre) => (
+    <div className="periode-ctl">
+      <Segmented dark={sombre} label="Durée" value={type} onChange={(k) => { setType(k); setNb(12); }} options={TYPES} />
+      {(type === "semaine" || type === "mois") && P && (
+        <div className="stepper" role="group" aria-label={type === "semaine" ? "Semaine" : "Mois"}>
+          <button type="button" onClick={() => pasPeriode(-1)} disabled={!peutAvant} aria-label={type === "semaine" ? "Semaine précédente" : "Mois précédent"}>‹</button>
+          <span aria-live="polite">{type === "semaine" ? P.court : `${P.court}${P.enCours ? " · en cours" : ""}`}</span>
+          <button type="button" onClick={() => pasPeriode(1)} disabled={!peutApres} aria-label={type === "semaine" ? "Semaine suivante" : "Mois suivant"}>›</button>
+        </div>
+      )}
+    </div>
+  );
+
   const filtres = (
     <HeroExtra>
       <section aria-label="Filtres" className="hero-filters">
-        <div className="periode-ctl">
-          <Segmented dark label="Durée" value={type} onChange={(k) => { setType(k); setNb(12); }} options={TYPES} />
-          {(type === "semaine" || type === "mois") && P && (
-            <div className="stepper" role="group" aria-label={type === "semaine" ? "Semaine" : "Mois"}>
-              <button type="button" onClick={() => pasPeriode(-1)} disabled={!peutAvant} aria-label={type === "semaine" ? "Semaine précédente" : "Mois précédent"}>‹</button>
-              <span aria-live="polite">{type === "semaine" ? P.court : `${P.court}${P.enCours ? " · en cours" : ""}`}</span>
-              <button type="button" onClick={() => pasPeriode(1)} disabled={!peutApres} aria-label={type === "semaine" ? "Semaine suivante" : "Mois suivant"}>›</button>
-            </div>
-          )}
-        </div>
+        {controlePeriode(true)}
         <PersonChips options={["Famille", ...PERSONNES]} value={qui} onChange={setQui} />
         <label className="pill-field hero-compte">
           <span className="pill-label">Compte</span>
@@ -776,6 +781,7 @@ export function OperationsTab({ finary }) {
       <Card>
         <div ref={listeRef} className="liste-head">
           <CardHead title="Toutes les opérations" sub={point(`${P.label}${qui !== "Famille" ? `, ${NOM_PERS[qui] || qui}` : ""}${compte ? `, ${compte}` : ""}`)} />
+          {controlePeriode(false)}
           <div className="seg-scroll">
             <Segmented small label="Étiquette" value={filtre} onChange={(k) => { setFiltre(k); setEtiq(""); setNb(12); }}
               options={FILTRES.map(([k, l, fs]) => [k, `${l} ${vis.filter((t) => !fs || fs.includes(famille(t))).length}`])} />
