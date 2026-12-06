@@ -10,7 +10,26 @@ const DEFAUT = {
   annee: BAREMES[0].revenus, couple: true, enfants: 3, enfantsMoins6: 1,
   salaireL: 0, salaireO: 0, dons: 0, emploiDomicile: 0, garde: 0, deficitFoncier: 0, autresReductions: 0, autresCredits: 0,
   pasL: 0, pasO: 0, tauxPasL: 0, tauxPasO: 0, avance: 0,
+  modeL: "net", modeO: "net", brutL: 0, brutO: 0, cotisL: 0, cotisO: 0,
 };
+
+// Salaire d'une personne : net imposable saisi tel quel, ou brut annuel moins les cotisations salariales déductibles.
+function Salaire({ id, nom, mode, setMode, brut, setBrut, cotis, setCotis, net, setNet, netCalcule, aide }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <Choix label={`Saisie · ${nom}`} valeur={mode} onChange={setMode} options={[["net", "Net imposable"], ["brut", "Brut annuel"]]} />
+      {mode === "brut" ? (<>
+        <Champ id={`${id}-brut`} label={`Salaire brut annuel · ${nom}`} value={brut} onChange={setBrut} suffixe="€"
+          aide="Total des salaires bruts de l'année, lu sur les bulletins." />
+        <Champ id={`${id}-cotis`} label={`Cotisations salariales déductibles · ${nom}`} value={cotis} onChange={setCotis} suffixe="€"
+          aide="Cotisations salariales de l'année qui réduisent le net imposable (sécurité sociale, retraite, CSG déductible). La CSG non déductible et la CRDS ne se déduisent pas." />
+        <div style={AIDE}>Net imposable calculé : {fmt(netCalcule)}.</div>
+      </>) : (
+        <Champ id={id} label={`Salaire net imposable de l'année · ${nom}`} value={net} onChange={setNet} suffixe="€" aide={aide} />
+      )}
+    </div>
+  );
+}
 const nf = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const fmt = (n) => nf.format(Math.round(n || 0));
 const pct = (x, d = 1) => `${(Math.round((x || 0) * 100 * 10 ** d) / 10 ** d).toLocaleString("fr-FR")} %`;
@@ -79,7 +98,10 @@ export function SimulateurIR() {
 
   const baremes = useMemo(() => fusionnerBaremes(BAREMES, recu?.bareme), [recu]);
   const bareme = baremes.find((b) => b.revenus === v.annee) || baremes[0];
-  const r = useMemo(() => calculerImpot(v, bareme), [v, bareme]);
+  const netL = v.modeL === "brut" ? Math.max(0, v.brutL - v.cotisL) : v.salaireL;
+  const netO = v.modeO === "brut" ? Math.max(0, v.brutO - v.cotisO) : v.salaireO;
+  const vc = useMemo(() => ({ ...v, salaireL: netL, salaireO: netO }), [v, netL, netO]);
+  const r = useMemo(() => calculerImpot(vc, bareme), [vc, bareme]);
   const set = (k) => (val) => setV((p) => ({ ...p, [k]: val }));
 
   const mettreAJour = async () => {
@@ -138,10 +160,12 @@ export function SimulateurIR() {
             </div>
             {maj.message && <div role="status" style={{ fontSize: 12, lineHeight: 1.5, color: maj.etat === "erreur" ? "#b91c1c" : "#12305c", background: maj.etat === "erreur" ? "#fef2f2" : "#eef2f8", borderRadius: 10, padding: "10px 14px" }}>{maj.message}</div>}
 
-            <Champ id="ir-sal-l" label="Salaire net imposable de l'année · Lionel" value={v.salaireL} onChange={set("salaireL")} suffixe="€"
-              aide={`Cumul « net imposable » du bulletin de décembre, plus les indemnités journalières imposables versées en direct par la CPAM.${v.salaireL ? ` Après déduction de 10 % : ${fmt(v.salaireL - r.abattementL)}.` : ""}`} />
-            {v.couple && <Champ id="ir-sal-o" label="Salaire net imposable de l'année · Ophélie" value={v.salaireO} onChange={set("salaireO")} suffixe="€"
-              aide={`Cumul « net imposable » du bulletin de décembre, plus les indemnités journalières imposables versées en direct par la CPAM.${v.salaireO ? ` Après déduction de 10 % : ${fmt(v.salaireO - r.abattementO)}.` : ""}`} />}
+            <Salaire id="ir-sal-l" nom="Lionel" mode={v.modeL} setMode={set("modeL")} brut={v.brutL} setBrut={set("brutL")} cotis={v.cotisL} setCotis={set("cotisL")}
+              net={v.salaireL} setNet={set("salaireL")} netCalcule={netL}
+              aide={`Cumul « net imposable » du bulletin de décembre, plus les indemnités journalières imposables versées en direct par la CPAM.${netL ? ` Après déduction de 10 % : ${fmt(netL - r.abattementL)}.` : ""}`} />
+            {v.couple && <Salaire id="ir-sal-o" nom="Ophélie" mode={v.modeO} setMode={set("modeO")} brut={v.brutO} setBrut={set("brutO")} cotis={v.cotisO} setCotis={set("cotisO")}
+              net={v.salaireO} setNet={set("salaireO")} netCalcule={netO}
+              aide={`Cumul « net imposable » du bulletin de décembre, plus les indemnités journalières imposables versées en direct par la CPAM.${netO ? ` Après déduction de 10 % : ${fmt(netO - r.abattementO)}.` : ""}`} />}
             <Choix label="Situation" valeur={v.couple} onChange={set("couple")} options={[[true, "Marié / Pacsé"], [false, "Célibataire"]]} />
             <Choix label="Enfants à charge" valeur={v.enfants} onChange={(n) => setV((p) => ({ ...p, enfants: n, enfantsMoins6: Math.min(p.enfantsMoins6, n) }))} options={[0, 1, 2, 3, 4, 5].map((n) => [n, String(n)])} />
             <div style={{ padding: "10px 14px", background: "#eef2f8", borderRadius: 10, fontSize: 12, color: "#4b5b72" }}>
@@ -220,7 +244,7 @@ export function SimulateurIR() {
 
         <div style={BLOC}>
           <div style={{ fontSize: 12, fontWeight: 700, color: "#4b5b72", textTransform: "uppercase", marginBottom: 12 }}>Décomposition du calcul</div>
-          <Ligne l="Salaires nets imposables" v={v.salaireL + (v.couple ? v.salaireO : 0)} />
+          <Ligne l="Salaires nets imposables" v={netL + (v.couple ? netO : 0)} />
           <Ligne l="− Déduction de 10 %" v={r.abattementL + r.abattementO} signe="−" couleur="#15803d" />
           {r.deficit > 0 && <Ligne l="− Déficit foncier" v={r.deficit} signe="−" couleur="#15803d" />}
           <Ligne l="= Revenu imposable" v={r.revenuImposable} fort sep />
