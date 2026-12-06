@@ -10,20 +10,20 @@ const DEFAUT = {
   annee: BAREMES[0].revenus, couple: true, enfants: 3, enfantsMoins6: 1,
   salaireL: 0, salaireO: 0, dons: 0, emploiDomicile: 0, garde: 0, deficitFoncier: 0, autresReductions: 0, autresCredits: 0,
   pasL: 0, pasO: 0, tauxPasL: 0, tauxPasO: 0, avance: 0,
-  modeL: "net", modeO: "net", brutL: 0, brutO: 0, cotisL: 0, cotisO: 0,
+  modeL: "net", modeO: "net", brutL: 0, brutO: 0, tauxCotisL: 18, tauxCotisO: 18,
 };
 
-// Salaire d'une personne : net imposable saisi tel quel, ou brut annuel moins les cotisations salariales déductibles.
-function Salaire({ id, nom, mode, setMode, brut, setBrut, cotis, setCotis, net, setNet, netCalcule, aide }) {
+// Salaire d'une personne : net imposable saisi tel quel, ou brut annuel converti en net imposable avec un taux de cotisations.
+function Salaire({ id, nom, mode, setMode, brut, setBrut, taux, setTaux, net, setNet, netCalcule, aide }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <Choix label={`Saisie · ${nom}`} valeur={mode} onChange={setMode} options={[["net", "Net imposable"], ["brut", "Brut annuel"]]} />
       {mode === "brut" ? (<>
         <Champ id={`${id}-brut`} label={`Salaire brut annuel · ${nom}`} value={brut} onChange={setBrut} suffixe="€"
-          aide="Total des salaires bruts de l'année, lu sur les bulletins." />
-        <Champ id={`${id}-cotis`} label={`Cotisations salariales déductibles · ${nom}`} value={cotis} onChange={setCotis} suffixe="€"
-          aide="Cotisations salariales de l'année qui réduisent le net imposable (sécurité sociale, retraite, CSG déductible). La CSG non déductible et la CRDS ne se déduisent pas." />
-        <div style={AIDE}>Net imposable calculé : {fmt(netCalcule)}.</div>
+          aide="Le salaire négocié, avant cotisations." />
+        <Champ id={`${id}-taux`} label={`Taux de cotisations déductibles · ${nom}`} value={taux} onChange={setTaux} step={0.1} suffixe="%"
+          aide="Estimation, à partir de 18 % : part salariale des cotisations hors CSG non déductible (2,4 %) et CRDS (0,5 %). Valable sous le plafond de la Sécurité sociale (environ 48 000 € brut par an) ; au-dessus, les cotisations sont plus élevées. Remplace-le par le taux de tes bulletins si tu le connais." />
+        <div style={AIDE}>Net imposable estimé : {fmt(netCalcule)}.</div>
       </>) : (
         <Champ id={id} label={`Salaire net imposable de l'année · ${nom}`} value={net} onChange={setNet} suffixe="€" aide={aide} />
       )}
@@ -98,8 +98,8 @@ export function SimulateurIR() {
 
   const baremes = useMemo(() => fusionnerBaremes(BAREMES, recu?.bareme), [recu]);
   const bareme = baremes.find((b) => b.revenus === v.annee) || baremes[0];
-  const netL = v.modeL === "brut" ? Math.max(0, v.brutL - v.cotisL) : v.salaireL;
-  const netO = v.modeO === "brut" ? Math.max(0, v.brutO - v.cotisO) : v.salaireO;
+  const netL = v.modeL === "brut" ? Math.max(0, v.brutL * (1 - v.tauxCotisL / 100)) : v.salaireL;
+  const netO = v.modeO === "brut" ? Math.max(0, v.brutO * (1 - v.tauxCotisO / 100)) : v.salaireO;
   const vc = useMemo(() => ({ ...v, salaireL: netL, salaireO: netO }), [v, netL, netO]);
   const r = useMemo(() => calculerImpot(vc, bareme), [vc, bareme]);
   const set = (k) => (val) => setV((p) => ({ ...p, [k]: val }));
@@ -160,10 +160,10 @@ export function SimulateurIR() {
             </div>
             {maj.message && <div role="status" style={{ fontSize: 12, lineHeight: 1.5, color: maj.etat === "erreur" ? "#b91c1c" : "#12305c", background: maj.etat === "erreur" ? "#fef2f2" : "#eef2f8", borderRadius: 10, padding: "10px 14px" }}>{maj.message}</div>}
 
-            <Salaire id="ir-sal-l" nom="Lionel" mode={v.modeL} setMode={set("modeL")} brut={v.brutL} setBrut={set("brutL")} cotis={v.cotisL} setCotis={set("cotisL")}
+            <Salaire id="ir-sal-l" nom="Lionel" mode={v.modeL} setMode={set("modeL")} brut={v.brutL} setBrut={set("brutL")} taux={v.tauxCotisL} setTaux={set("tauxCotisL")}
               net={v.salaireL} setNet={set("salaireL")} netCalcule={netL}
               aide={`Cumul « net imposable » du bulletin de décembre, plus les indemnités journalières imposables versées en direct par la CPAM.${netL ? ` Après déduction de 10 % : ${fmt(netL - r.abattementL)}.` : ""}`} />
-            {v.couple && <Salaire id="ir-sal-o" nom="Ophélie" mode={v.modeO} setMode={set("modeO")} brut={v.brutO} setBrut={set("brutO")} cotis={v.cotisO} setCotis={set("cotisO")}
+            {v.couple && <Salaire id="ir-sal-o" nom="Ophélie" mode={v.modeO} setMode={set("modeO")} brut={v.brutO} setBrut={set("brutO")} taux={v.tauxCotisO} setTaux={set("tauxCotisO")}
               net={v.salaireO} setNet={set("salaireO")} netCalcule={netO}
               aide={`Cumul « net imposable » du bulletin de décembre, plus les indemnités journalières imposables versées en direct par la CPAM.${netO ? ` Après déduction de 10 % : ${fmt(netO - r.abattementO)}.` : ""}`} />}
             <Choix label="Situation" valeur={v.couple} onChange={set("couple")} options={[[true, "Marié / Pacsé"], [false, "Célibataire"]]} />
