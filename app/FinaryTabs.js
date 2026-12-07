@@ -186,17 +186,19 @@ function peopleView(comptes, snapFinary) {
     });
     const re = byType["real-estate"] || 0;
     const detailAssets = Object.values(byType).reduce((s, v) => s + v, 0);
-    const net = row.net ?? null;
+    // Net calculé à partir des comptes (solde de chacun, part des titulaires) : la photo hebdo
+    // Finary ne contient pas les comptes saisis depuis sa dernière prise.
+    const net = detailAssets - loans;
     return {
       name,
-      actifs: row.actifs ?? null,
-      dettes: row.dettes ?? null,
+      actifs: detailAssets,
+      dettes: loans,
       net,
       re,
       loans,
-      netSansImmo: net == null ? null : net - re + loans,
+      netSansImmo: net - re + loans,
       byType,
-      gap: row.actifs == null ? 0 : detailAssets - row.actifs,
+      gap: 0,
     };
   });
 }
@@ -255,7 +257,10 @@ export function PatrimoineTab({ finary }) {
     });
     const lastRep = latestDate(d.repartition);
     const rep = d.repartition.filter((r) => r.date === lastRep).sort((a, b) => (b.montant || 0) - (a.montant || 0));
-    return { last, foyer, evo, rep, people: peopleView(d.comptes || [], snap), rattaches: noteRattachements((d.comptes || []).map(rattacher), eur) };
+    // Le foyer est la somme des personnes, calculée sur les mêmes comptes que le détail.
+    const people = peopleView(d.comptes || [], snap);
+    const foyerCalc = { ...foyer, net: sum(people, (p) => p.net), actifs: sum(people, (p) => p.actifs), dettes: sum(people, (p) => p.dettes) };
+    return { last, foyer: foyerCalc, evo, rep, people, rattaches: noteRattachements((d.comptes || []).map(rattacher), eur) };
   }, [d]);
 
   return (
